@@ -155,6 +155,12 @@ public class CustomControlsActivity extends AppCompatActivity implements EditorE
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        Tools.hideSystemUI(this);
+    }
+
+    @Override
     public void onBackPressed() {
         controlLayout.askToExit(this);
     }

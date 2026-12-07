@@ -1,6 +1,5 @@
 package com.termux.x11.customcontrols.compat;
 
-import android.app.Dialog;
 import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,7 +17,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /** Dialog listing control layouts, used for load / set-default. */
-public class SelectControlsDialog extends Dialog {
+public class SelectControlsDialog extends ImmersiveDialog {
     public interface SelectedListener {
         void onSelected(File file);
     }

@@ -1,6 +1,5 @@
 package com.termux.x11.customcontrols.compat;
 
-import android.app.Dialog;
 import android.content.Context;
 import android.view.Gravity;
 import android.view.View;
@@ -13,7 +12,7 @@ import android.widget.TextView;
 import com.termux.x11.R;
 
 /** Android-native replacement for YukariLauncher's TipDialog. */
-public class TipDialog extends Dialog {
+public class TipDialog extends ImmersiveDialog {
     public interface OnConfirmClickListener {
         void onConfirmClick(boolean checked);
     }

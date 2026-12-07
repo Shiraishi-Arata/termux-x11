@@ -28,7 +28,7 @@ public class ImeHeightProvider {
 
         if (SDK_INT >= VERSION_CODES.R) {
             ViewCompat.setOnApplyWindowInsetsListener(activity.getWindow().getDecorView(), (v, insets) -> {
-                report(activity, content, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom, insets);
+                report(activity, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom, insets);
                 return ViewCompat.onApplyWindowInsets(v, insets);
             });
             return;
@@ -59,19 +59,21 @@ public class ImeHeightProvider {
             DisplayMetrics metrics = new DisplayMetrics();
             activity.getRealMetrics(metrics);
 
-            report(activity, content, metrics.heightPixels - visibleFrame.bottom, ViewCompat.getRootWindowInsets(content));
+            report(activity, metrics.heightPixels - visibleFrame.bottom, ViewCompat.getRootWindowInsets(content));
         });
     }
 
-    // Both sources measure from the bottom of the screen, so they include the navigation bar
-    // whenever it is shown below the keyboard - that space is already handled by fitsSystemWindows.
-    private static void report(MainActivity activity, FrameLayout content, int bottom, WindowInsetsCompat insets) {
-        View child = content.getChildAt(0);
+    static int resolveImeHeight(int bottom, WindowInsetsCompat insets) {
+        int navBottom = insets != null ? insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom : 0;
+        return Math.max(0, bottom - navBottom);
+    }
+
+    // Both sources measure from the bottom of the screen and can include navigation-bar space.
+    // That space is never the keyboard, including when fullscreen disables fitsSystemWindows.
+    private static void report(MainActivity activity, int bottom, WindowInsetsCompat insets) {
         int imeHeight = 0;
         if (activity.hasWindowFocus() && !SamsungDexUtils.checkDeXEnabled(activity) && !activity.isInPictureInPictureMode()) {
-            int navBottom = (insets != null && child.getFitsSystemWindows())
-                    ? insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom : 0;
-            imeHeight = Math.max(0, bottom - navBottom);
+            imeHeight = resolveImeHeight(bottom, insets);
         }
         activity.setImeHeight(imeHeight);
     }

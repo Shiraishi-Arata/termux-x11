@@ -117,6 +117,7 @@ public class ControlLayoutsActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        Tools.hideSystemUI(this);
         // Pick up layouts created, renamed or deleted in the editor.
         refresh();
     }

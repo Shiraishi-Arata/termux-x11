@@ -2,6 +2,7 @@ package com.termux.x11.customcontrols.compat;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.util.AttributeSet;
@@ -49,7 +50,13 @@ public class AnimButton extends AppCompatButton {
         shape.setStroke(Math.max(1, Math.round(dp(1))), strokeColor);
 
         setBackground(new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), shape, null));
-        setTextColor(resolveColor(android.R.attr.textColorPrimary));
+        int textColor = resolveColor(android.R.attr.textColor);
+        if (Color.alpha(textColor) == 0 || textColor == fillColor) {
+            boolean lightBackground = 0.299 * Color.red(fillColor) + 0.587 * Color.green(fillColor)
+                    + 0.114 * Color.blue(fillColor) > 153;
+            textColor = lightBackground ? Color.BLACK : Color.WHITE;
+        }
+        setTextColor(textColor);
         setTextSize(TypedValue.COMPLEX_UNIT_PX, dp(12));
     }
 

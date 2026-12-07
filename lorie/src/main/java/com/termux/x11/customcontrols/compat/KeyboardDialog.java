@@ -1,6 +1,5 @@
 package com.termux.x11.customcontrols.compat;
 
-import android.app.Dialog;
 import android.content.Context;
 import android.os.Bundle;
 import android.util.TypedValue;
@@ -24,7 +23,7 @@ import java.util.List;
  * buttons occupy {@code 0 .. specialCount-1} (reversed, so "Keyboard" is the
  * highest) and the regular keys follow at {@code specialCount + keyIndex}.
  */
-public class KeyboardDialog extends Dialog implements View.OnClickListener {
+public class KeyboardDialog extends ImmersiveDialog implements View.OnClickListener {
 
     public interface OnKeycodeSelectListener {
         void onKeycodeSelected(int index);

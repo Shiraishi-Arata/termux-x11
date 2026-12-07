@@ -863,6 +863,7 @@ public class MainActivity extends AppCompatActivity implements Host {
             return;
 
         app.onActivityResumed(this);
+        applyWindowSettings();
         if (customControlOverlay != null)
             customControlOverlay.onResume();
 

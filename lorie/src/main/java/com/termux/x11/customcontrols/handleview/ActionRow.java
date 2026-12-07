@@ -3,6 +3,7 @@ package com.termux.x11.customcontrols.handleview;
 import static com.termux.x11.customcontrols.compat.Tools.currentDisplayMetrics;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.util.AttributeSet;
 import android.util.TypedValue;
 import android.view.View;
@@ -55,7 +56,6 @@ public class ActionRow extends LinearLayout {
 
     /** Add action buttons and configure them */
     private void init(){
-        setTranslationZ(11);
         setVisibility(GONE);
         setOrientation(HORIZONTAL);
         setLayoutParams(new LayoutParams(
@@ -75,16 +75,24 @@ public class ActionRow extends LinearLayout {
             button.setMinWidth((int) Tools.dpToPx(48));
             button.setPadding((int) Tools.dpToPx(8), 0, (int) Tools.dpToPx(8), 0);
             button.setTextSize(TypedValue.COMPLEX_UNIT_PX, Tools.dpToPx(10));
+            button.setTextColor(Color.WHITE);
+            button.setBackgroundColor(0xFF24527A);
             addView(button, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
 
-        setElevation(5F);
+        setElevation(24F);
     }
 
     public void setFollowedButton(ControlInterface controlInterface){
         if(mFollowedView != null)
             mFollowedView.getViewTreeObserver().removeOnPreDrawListener(mFollowedViewListener);
+
+        if(controlInterface == null){
+            mFollowedView = null;
+            hide();
+            return;
+        }
 
         for(ActionButtonInterface buttonInterface: actionButtons){
             buttonInterface.setFollowedView(controlInterface);
@@ -93,8 +101,9 @@ public class ActionRow extends LinearLayout {
 
         setVisibility(VISIBLE);
         mFollowedView = (View) controlInterface;
-        if(mFollowedView != null)
-            mFollowedView.getViewTreeObserver().addOnPreDrawListener(mFollowedViewListener);
+        mFollowedView.getViewTreeObserver().addOnPreDrawListener(mFollowedViewListener);
+        setNewPosition();
+        bringToFront();
     }
 
     private float getXPosition(int side){
@@ -122,7 +131,7 @@ public class ActionRow extends LinearLayout {
         int side = pickSide();
 
         setX(MathUtils.clamp(getXPosition(side), 0, currentDisplayMetrics.widthPixels - getWidth()));
-        setY(getYPosition(side));
+        setY(MathUtils.clamp(getYPosition(side), 0, currentDisplayMetrics.heightPixels - getHeight()));
     }
 
     private int pickSide(){
@@ -147,6 +156,7 @@ public class ActionRow extends LinearLayout {
     public void hide(){
         if(mFollowedView != null)
             mFollowedView.getViewTreeObserver().removeOnPreDrawListener(mFollowedViewListener);
+        mFollowedView = null;
         setVisibility(GONE);
     }
 }

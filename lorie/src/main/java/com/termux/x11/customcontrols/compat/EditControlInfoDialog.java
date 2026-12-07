@@ -1,6 +1,5 @@
 package com.termux.x11.customcontrols.compat;
 
-import android.app.Dialog;
 import android.content.Context;
 import android.os.Bundle;
 import android.text.InputType;
@@ -19,7 +18,7 @@ import com.termux.x11.customcontrols.ControlInfoData;
  * Dialog used by the ported editor to edit a layout's file name and metadata.
  * Android-native replacement for YukariLauncher's EditControlInfoDialog.
  */
-public class EditControlInfoDialog extends Dialog {
+public class EditControlInfoDialog extends ImmersiveDialog {
     private EditText fileNameEdit;
     private EditText nameEdit;
     private EditText versionEdit;

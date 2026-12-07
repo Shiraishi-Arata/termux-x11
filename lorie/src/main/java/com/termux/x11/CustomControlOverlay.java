@@ -26,6 +26,7 @@ final class CustomControlOverlay {
 
     private final MainActivity activity;
     private final ControlLayout layout;
+    private final CustomControlTouchpad touchpad;
     private final CustomControlInputBridge inputBridge;
     private boolean paused;
 
@@ -51,8 +52,14 @@ final class CustomControlOverlay {
         layout.setMenuListener(this::openEditor);
         layout.setVisibility(View.GONE);
 
+        touchpad = new CustomControlTouchpad(activity);
+        touchpad.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        layout.addView(touchpad, 0);
+
         ViewGroup content = activity.findViewById(android.R.id.content);
-        content.addView(layout);
+        ViewGroup mainRoot = (ViewGroup) content.getChildAt(0);
+        mainRoot.addView(layout);
         reload();
         update();
     }
@@ -133,6 +140,7 @@ final class CustomControlOverlay {
     }
 
     private void release() {
+        touchpad.reset();
         if (layout.getLayout() != null)
             layout.releaseAllInputs();
         inputBridge.releaseAll();

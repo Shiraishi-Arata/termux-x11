@@ -50,7 +50,7 @@ public class ControlHandleView extends View {
         ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(size, size);
         setLayoutParams(params);
         setBackground(mDrawable);
-        setTranslationZ(10.5F);
+        setTranslationZ(22F);
     }
 
     public void setControlButton(ControlInterface controlInterface){
@@ -62,6 +62,7 @@ public class ControlHandleView extends View {
 
         setX(controlInterface.getControlView().getX() + controlInterface.getControlView().getWidth());
         setY(controlInterface.getControlView().getY() + controlInterface.getControlView().getHeight());
+        bringToFront();
     }
 
     @SuppressLint("ClickableViewAccessibility")
