@@ -217,6 +217,15 @@ In simulated touchscreen mode you can use the following gestures:
 * Two-finger horizontal swipe for horizontal scroll
 * Three-finger swipe down to show-hide additional keys bar.
 
+## Custom controls
+Termux:X11 includes a Yukari-compatible on-screen control overlay. The bundled `yukari.json` layout is selected by default. Open **Preferences → Custom controls** to hide the overlay, edit the current layout, or manage layouts.
+
+The layout manager imports and exports JSON profiles, creates new profiles, and selects the profile used by the overlay. The editor supports moving, resizing, cloning, deleting, and remapping buttons; drawers and eight-way joysticks are also supported. Button properties include colors, opacity, corner radius, toggle/swipe/repeat behavior, and up to four simultaneous bindings.
+
+The **GUI** button hides or reveals the other controls. **Keyboard** opens the soft keyboard. Mouse, scroll, keyboard, and multi-touch button input is sent directly to the X11 server; touches outside controls continue to use the normal Termux:X11 touch gestures.
+
+Layout files are stored in the app's private `files/controls` directory. The original bundled profile remains available as a fallback if a selected file cannot be loaded.
+
 ## Font or scaling is too big!
 Some apps may have issues with X server regarding DPI. please see https://wiki.archlinux.org/title/HiDPI on how to override application-specific DPI or scaling.
 

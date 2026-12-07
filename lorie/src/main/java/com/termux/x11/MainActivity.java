@@ -70,6 +70,7 @@ import androidx.core.math.MathUtils;
 import androidx.core.view.ViewCompat;
 import androidx.viewpager.widget.ViewPager;
 
+import com.termux.x11.customcontrols.compat.MainActivity.Host;
 import com.termux.x11.extrakeys.ExtraKeysInfo;
 import com.termux.x11.input.InputEventSender;
 import com.termux.x11.input.InputStub;
@@ -91,7 +92,7 @@ import java.util.TreeSet;
 
 @Keep @SuppressLint("ApplySharedPref")
 @SuppressWarnings({"deprecation", "unused"})
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements Host {
     public static final String ACTION_STOP = "com.termux.x11.ACTION_STOP";
     public static final String ACTION_CUSTOM = "com.termux.x11.ACTION_CUSTOM";
 
@@ -101,12 +102,14 @@ public class MainActivity extends AppCompatActivity {
     TouchInputHandler mInputHandler;
     protected ICmdEntryInterface service = null;
     public TermuxX11ExtraKeys mExtraKeys;
+    private CustomControlOverlay customControlOverlay;
     private DisplayManager displayManager;
     private boolean showIMEWhileExternalConnected = true;
     private boolean externalKeyboardConnected = false;
     private View.OnKeyListener mLorieKeyListener;
     private boolean filterOutWinKey = false;
     boolean useTermuxEKBarBehaviour = false;
+    private String touchModeBeforeVirtualMouse = "2";
     private boolean isInPictureInPictureMode = false;
     /** The display the system letterboxed us on instead of rotating, {@code null} until it does. */
     private Rect orientationDeniedAt = null;
@@ -402,6 +405,7 @@ public class MainActivity extends AppCompatActivity {
 
         initStylusAuxButtons();
         initMouseAuxButtons();
+        customControlOverlay = new CustomControlOverlay(this);
 
         if (SDK_INT >= VERSION_CODES.TIRAMISU
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PERMISSION_GRANTED
@@ -425,6 +429,8 @@ public class MainActivity extends AppCompatActivity {
         handler.removeCallbacks(serverWatchdog);
         if (mInputHandler != null)
             mInputHandler.onDestroy();
+        if (customControlOverlay != null)
+            customControlOverlay.onDestroy();
         instances.values().removeIf(ref -> ref.get() == this);
         super.onDestroy();
     }
@@ -839,6 +845,8 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.mouse_buttons).setVisibility(prefs.showMouseHelper.get() && "1".equals(prefs.touchMode.get()) && getLorieView().connected() ? View.VISIBLE : View.GONE);
         showMouseAuxButtons(prefs.showMouseHelper.get());
         showStylusAuxButtons(prefs.showStylusClickOverride.get());
+        if (customControlOverlay != null)
+            customControlOverlay.update();
 
         getTerminalToolbarViewPager().setAlpha(isInPictureInPictureMode ? 0.f : prefs.adjustHeightForEK.get() ? 1.f : ((float) prefs.opacityEKBar.get())/100);
 
@@ -855,6 +863,8 @@ public class MainActivity extends AppCompatActivity {
             return;
 
         app.onActivityResumed(this);
+        if (customControlOverlay != null)
+            customControlOverlay.onResume();
 
         orientationListener.enable();
         setTerminalToolbarView();
@@ -891,6 +901,8 @@ public class MainActivity extends AppCompatActivity {
         }
 
         getLorieView().setKeyboardVisible(false);
+        if (customControlOverlay != null)
+            customControlOverlay.onPause();
 
         handler.removeCallbacks(serverWatchdog);
         findViewById(R.id.no_server_signal).setVisibility(View.GONE);
@@ -1064,6 +1076,8 @@ public class MainActivity extends AppCompatActivity {
         densityDpi = newConfig.densityDpi;
         applyWindowSettings();
         setTerminalToolbarView();
+        if (customControlOverlay != null)
+            customControlOverlay.reload();
     }
 
     @SuppressLint("WrongConstant")
@@ -1075,6 +1089,8 @@ public class MainActivity extends AppCompatActivity {
         // The system bars come back when the window loses focus.
         if (hasFocus && !redirected) {
             applyImmersiveMode();
+            if (customControlOverlay != null)
+                customControlOverlay.refreshGeometry();
             LorieView.markUserActivity();
             handler.removeCallbacks(screenIdleTimeoutCheck);
             checkScreenIdleTimeout();
@@ -1274,10 +1290,22 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.mouse_buttons).setAlpha(isInPictureInPictureMode ? 0.f : 0.7f);
         findViewById(R.id.mouse_helper_visibility).setAlpha(isInPictureInPictureMode ? 0.f : 1.f);
         setTerminalToolbarView();
+        if (customControlOverlay != null)
+            customControlOverlay.update();
         if (!isInPictureInPictureMode)
             applyWindowSettings();
 
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+    }
+
+    @Override
+    public void toggleVirtualMouse() {
+        if ("1".equals(prefs.touchMode.get())) {
+            prefs.touchMode.put(touchModeBeforeVirtualMouse);
+        } else {
+            touchModeBeforeVirtualMouse = prefs.touchMode.get();
+            prefs.touchMode.put("1");
+        }
     }
 
     /**
@@ -1314,6 +1342,8 @@ public class MainActivity extends AppCompatActivity {
             findViewById(R.id.stub).setVisibility(connected?View.INVISIBLE:View.VISIBLE);
             findViewById(R.id.no_server_signal).setVisibility(View.GONE);
             getLorieView().setVisibility(connected?View.VISIBLE:View.INVISIBLE);
+            if (customControlOverlay != null)
+                customControlOverlay.update();
 
             // We should recover connection in the case if file descriptor for some reason was broken...
             if (!connected)

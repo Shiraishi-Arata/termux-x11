@@ -46,6 +46,15 @@
             android:windowSoftInputMode="stateHidden|adjustNothing"
             android:exported="false" />
         <activity
+            android:name=".customcontrols.CustomControlsActivity"
+            android:theme="@style/LorieAppTheme"
+            android:windowSoftInputMode="adjustNothing"
+            android:exported="false" />
+        <activity
+            android:name=".customcontrols.ControlLayoutsActivity"
+            android:theme="@style/LorieAppTheme"
+            android:exported="false" />
+        <activity
             android:theme="@style/Theme.AppCompat.DayNight"
             android:excludeFromRecents="true"
             android:name=".LoriePreferences"

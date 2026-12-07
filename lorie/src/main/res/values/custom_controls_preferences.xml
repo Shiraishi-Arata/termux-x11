@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lorie_pref_controls">Custom controls</string>
+    <string name="lorie_pref_custom_controls_enabled">Show custom controls</string>
+    <string name="lorie_pref_custom_controls_enabled_summary">Display the selected Yukari-compatible control layout over the X11 screen.</string>
+    <string name="lorie_pref_customControlsManage">Manage control layouts</string>
+    <string name="lorie_pref_customControlsManage_summary">Import, create, select, share, or delete control layouts.</string>
+    <string name="lorie_pref_customControlsEdit">Edit control layout</string>
+    <string name="lorie_pref_customControlsEdit_summary">Move, resize, remap, and style buttons, drawers, and joysticks.</string>
+    <string name="custom_controls_load_failed">The selected control layout could not be loaded; the bundled Yukari layout was used instead.</string>
+</resources>

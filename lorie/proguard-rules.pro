@@ -1,5 +1,13 @@
 -keepattributes SourceFile,LineNumberTable
 
+# Gson reads Yukari layout fields reflectively, including private width/height.
+-keepclassmembers class com.termux.x11.customcontrols.CustomControls { <fields>; }
+-keepclassmembers class com.termux.x11.customcontrols.ControlData { <fields>; }
+-keepclassmembers class com.termux.x11.customcontrols.ControlDrawerData { <fields>; }
+-keepclassmembers class com.termux.x11.customcontrols.ControlJoystickData { <fields>; }
+-keepclassmembers class com.termux.x11.customcontrols.ControlInfoData { <fields>; }
+-keepclassmembers enum com.termux.x11.customcontrols.ControlDrawerData$Orientation { *; }
+
 # Keep classes/members referenced from JNI (FindClass/GetMethodID/RegisterNatives) + main entrypoint
 -keep class com.termux.x11.LorieView {
     native <methods>;
