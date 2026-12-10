@@ -16,6 +16,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Region;
 import android.graphics.drawable.ColorDrawable;
+import android.hardware.display.DisplayManager;
 import android.opengl.GLES20;
 import android.os.Build;
 import android.os.Handler;
@@ -34,6 +35,7 @@ import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.CursorAnchorInfo;
 import android.view.inputmethod.EditorInfo;
@@ -74,6 +76,7 @@ public class LorieView extends FrameLayout implements InputStub {
     private boolean clipboardSyncEnabled = false;
     private boolean hardwareKbdScancodesWorkaround = false;
     private final InputMethodManager mIMM = (InputMethodManager)getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+    private final DisplayManager displayManager = (DisplayManager) getContext().getSystemService(Context.DISPLAY_SERVICE);
     private final MainActivity activity = MainActivity.findActivity(getContext());
     private Callback mCallback;
     private final Point p = new Point();
@@ -350,6 +353,96 @@ public class LorieView extends FrameLayout implements InputStub {
         }
     };
 
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int displayId) {}
+        @Override public void onDisplayRemoved(int displayId) {}
+
+        @Override public void onDisplayChanged(int displayId) {
+            Display display = getDisplay();
+            if (display == null || display.getDisplayId() != displayId)
+                return;
+
+            // Display changes also include refresh-rate changes while the X dimensions are frozen.
+            sendWindowChange();
+        }
+    };
+
+    private boolean refreshModeRequestPending;
+    private Display.Mode requestedRefreshMode;
+    private int requestedRefreshDisplayId = Display.INVALID_DISPLAY;
+    private final Runnable refreshModeRequest = new Runnable() {
+        @Override public void run() {
+            requestNextRefreshMode();
+        }
+    };
+
+    private void finishRefreshModeRequest() {
+        refreshModeRequestPending = false;
+        if (requestedRefreshMode != null) {
+            WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
+            attributes.preferredDisplayModeId = 0;
+            attributes.preferredRefreshRate = 0;
+            activity.getWindow().setAttributes(attributes);
+        }
+        requestedRefreshMode = null;
+        requestedRefreshDisplayId = Display.INVALID_DISPLAY;
+    }
+
+    private void requestNextRefreshMode() {
+        if (!refreshModeRequestPending)
+            return;
+
+        Display display = getDisplay();
+        if (display == null) {
+            MainActivity.handler.postDelayed(refreshModeRequest, 100);
+            return;
+        }
+
+        Log.d("LorieView", "Refresh probe active=" + display.getMode() + " previous=" + requestedRefreshMode);
+        if (requestedRefreshMode != null
+                && requestedRefreshDisplayId != display.getDisplayId()) {
+            finishRefreshModeRequest();
+            refreshModeRequestPending = true;
+        }
+
+        WindowManager.LayoutParams attributes = activity.getWindow().getAttributes();
+        if (requestedRefreshMode != null
+                && display.getMode().getModeId() == requestedRefreshMode.getModeId()) {
+            // Keep the accepted mode: firmware may otherwise immediately restore its lower
+            // user limit. The override is released on detach or when the display changes.
+            refreshModeRequestPending = false;
+            sendWindowChange();
+            return;
+        }
+
+        Display.Mode activeMode = display.getMode();
+        Display.Mode resolutionMode = requestedRefreshMode != null ? requestedRefreshMode : activeMode;
+        Display.Mode nextMode = null;
+        for (Display.Mode mode : display.getSupportedModes()) {
+            if (mode.getPhysicalWidth() != resolutionMode.getPhysicalWidth()
+                    || mode.getPhysicalHeight() != resolutionMode.getPhysicalHeight()
+                    || (requestedRefreshMode != null
+                        && mode.getRefreshRate() >= requestedRefreshMode.getRefreshRate()))
+                continue;
+            if (nextMode == null || mode.getRefreshRate() > nextMode.getRefreshRate())
+                nextMode = mode;
+        }
+        if (nextMode == null) {
+            finishRefreshModeRequest();
+            return;
+        }
+
+        // Some firmware rejects rates above its user limit instead of selecting the closest
+        // allowed mode. Probe high-to-low until one is accepted; never change the resolution.
+        Log.d("LorieView", "Requesting refresh mode " + nextMode);
+        requestedRefreshMode = nextMode;
+        requestedRefreshDisplayId = display.getDisplayId();
+        attributes.preferredDisplayModeId = nextMode.getModeId();
+        attributes.preferredRefreshRate = 0;
+        activity.getWindow().setAttributes(attributes);
+        MainActivity.handler.postDelayed(refreshModeRequest, 500);
+    }
+
     private final SurfaceHolder.Callback mSurfaceCallback = new SurfaceHolder.Callback() {
         @Override public void surfaceCreated(@NonNull SurfaceHolder holder) {}
 
@@ -406,13 +499,21 @@ public class LorieView extends FrameLayout implements InputStub {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        displayManager.registerDisplayListener(displayListener, MainActivity.handler);
+        refreshModeRequestPending = true;
+        requestedRefreshMode = null;
+        requestedRefreshDisplayId = Display.INVALID_DISPLAY;
+        MainActivity.handler.post(refreshModeRequest);
         Choreographer.getInstance().postFrameCallback(cursorPlacer);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        displayManager.unregisterDisplayListener(displayListener);
         Choreographer.getInstance().removeFrameCallback(cursorPlacer);
+        MainActivity.handler.removeCallbacks(refreshModeRequest);
+        finishRefreshModeRequest();
         nativeDestroy(mNativeContext);
         mNativeContext = 0;
     }
@@ -534,9 +635,10 @@ public class LorieView extends FrameLayout implements InputStub {
 
     private void sendWindowChange() {
         String name;
-        int framerate = (int) (getDisplay() != null ? getDisplay().getRefreshRate() : 30);
+        Display display = getDisplay();
+        int framerate = (int) (display != null ? display.getRefreshRate() : 30);
 
-        if (getDisplay() == null || getDisplay().getDisplayId() == Display.DEFAULT_DISPLAY)
+        if (display == null || display.getDisplayId() == Display.DEFAULT_DISPLAY)
             name = "builtin";
         else if (SamsungDexUtils.checkDeXEnabled(activity))
             name = "dex";
