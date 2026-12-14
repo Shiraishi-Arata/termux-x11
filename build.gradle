@@ -14,10 +14,18 @@ buildscript {
 
 allprojects {
     repositories {
+        mavenLocal()
         google()
         mavenCentral()
         maven { url "https://jitpack.io" }
     }
+}
+
+// Build the PanVK-capable compositor with its own AGP version. A composite
+// build is not usable here because AGP 8.9 and 9.3 cannot resolve together.
+tasks.register('wldroidAar', Exec) {
+    workingDir rootProject.file('wldroid')
+    commandLine './gradlew', ':compositor:publishToMavenLocal', '--no-daemon'
 }
 
 tasks.register('clean', Delete) {

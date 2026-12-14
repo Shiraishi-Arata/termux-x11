@@ -45,6 +45,10 @@ android {
     testOptions.unitTests.includeAndroidResources = true
 }
 
+tasks.named('preBuild') {
+    dependsOn rootProject.tasks.named('wldroidAar')
+}
+
 dependencies {
     //noinspection DifferentStdlibGradleVersion
 
