@@ -38,7 +38,7 @@ final class CustomControlOverlay {
         PathManager.init(activity);
         Tools.initMetrics(activity);
 
-        inputBridge = new CustomControlInputBridge(activity.getLorieView());
+        inputBridge = new CustomControlInputBridge(activity.getInputStub());
         CallbackBridge.setGrabbing(true);
 
         layout = new ControlLayout(activity);

@@ -1418,6 +1418,10 @@ public class MainActivity extends AppCompatActivity implements Host {
         return false;
     }
 
+    InputStub getInputStub() {
+        return isNativeWayland() ? waylandCompositor : getLorieView();
+    }
+
     void onNativeWaylandReady() {
         getLorieView().setNativeWaylandConnected(true);
         clientConnectedStateChanged();
