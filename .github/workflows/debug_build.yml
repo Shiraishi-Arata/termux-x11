@@ -66,27 +66,27 @@ jobs:
     - name: Store app-universal-debug
       uses: actions/upload-artifact@v7
       with:
-        name: termux-x11-universal-debug
-        path: ./lorie-app/build/outputs/apk/standalone/debug/termux-x11-universal-debug.apk
+        name: termux-compositor-universal-debug
+        path: ./lorie-app/build/outputs/apk/standalone/debug/termux-compositor-universal-debug.apk
 
     - name: Store sharedUid-debug APK
       uses: actions/upload-artifact@v7
       with:
-        name: termux-x11-sharedUid-debug
-        path: ./lorie-app/build/outputs/apk/sharedUid/debug/termux-x11-universal-sharedUid-debug.apk
+        name: termux-compositor-sharedUid-debug
+        path: ./lorie-app/build/outputs/apk/sharedUid/debug/termux-compositor-universal-sharedUid-debug.apk
 
     - name: Store companion package
       uses: actions/upload-artifact@v7
       with:
         name: termux-companion packages
         path: |
-          ./shell-loader/build/outputs/companion/termux-x11-*-all.deb
-          ./shell-loader/build/outputs/companion/termux-x11-*-any.pkg.tar.xz
+          ./shell-loader/build/outputs/companion/termux-compositor-*-all.deb
+          ./shell-loader/build/outputs/companion/termux-compositor-*-any.pkg.tar.xz
 
     - name: Store unstripped libraries with debug symbols
       uses: actions/upload-artifact@v7
       with:
-        name: termux-x11-unstripped-libraries-for-ndk-stack
+        name: termux-compositor-unstripped-libraries-for-ndk-stack
         path: ./lorie/build/intermediates/cxx/Debug/*
 
     - name: Update Nightly Release
@@ -100,13 +100,13 @@ jobs:
         draft: false
         prerelease: false
         body: |
-          This is a nightly release of the termux-x11 app.
+          This is a nightly release of the Termux:Compositor app.
           Based on ${{ github.sha }}
         files: |
-          ./lorie-app/build/outputs/apk/standalone/release/termux-x11-universal-release.apk
-          ./lorie-app/build/outputs/apk/sharedUid/release/termux-x11-universal-sharedUid-release.apk
-          ./shell-loader/build/outputs/companion/termux-x11-*-all.deb
-          ./shell-loader/build/outputs/companion/termux-x11-*-any.pkg.tar.xz
+          ./lorie-app/build/outputs/apk/standalone/release/termux-compositor-universal-release.apk
+          ./lorie-app/build/outputs/apk/sharedUid/release/termux-compositor-universal-sharedUid-release.apk
+          ./shell-loader/build/outputs/companion/termux-compositor-*-all.deb
+          ./shell-loader/build/outputs/companion/termux-compositor-*-any.pkg.tar.xz
 
   dependabot-merge:
     name: "Dependabot merge"

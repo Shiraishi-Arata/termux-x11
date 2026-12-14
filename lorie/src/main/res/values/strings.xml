@@ -1,10 +1,10 @@
 <!DOCTYPE resources [
     <!ENTITY TERMUX_PACKAGE_NAME "com.termux">
     <!ENTITY TERMUX_APP_NAME "Termux">
-    <!ENTITY TERMUX_X11_APP_NAME "Termux:X11">
+    <!ENTITY TERMUX_COMPOSITOR_APP_NAME "Termux:Compositor">
     ]>
 <resources>
-    <string name="lorie_app_name">&TERMUX_X11_APP_NAME;</string>
+    <string name="lorie_app_name">&TERMUX_COMPOSITOR_APP_NAME;</string>
 
     <string name="not_connected">Not connected</string>
     <string name="no_server_signal">X server stalled</string>
@@ -32,6 +32,25 @@ E.g. <b>META</b> for <i>META key</i>, \n
     <string name="lorie_notification_toggle_additional_key_bar">Toggle additional keyboard</string>
     <string name="lorie_notification_release_pointer_and_keyboard_capture">Release captures</string>
     <string name="lorie_notification_toggle_fullscreen">Toggle fullscreen</string>
+
+    <string name="launcher_brand">TERMUX COMPOSITOR</string>
+    <string name="launcher_title">Your desktops</string>
+    <string name="launcher_subtitle">Wayland + X11, one place</string>
+    <string name="launcher_intro">Choose an active display. Nothing opens until you tap it.</string>
+    <string name="launcher_active_displays">ACTIVE DISPLAYS</string>
+    <string name="launcher_empty_title">No active displays</string>
+    <string name="launcher_empty_message">Start a Wayland or X11 session from Termux, then return here. This screen never opens a display by itself.</string>
+    <string name="launcher_footer">Wayland • X11 • PanVK</string>
+    <string name="launcher_refresh">Refresh displays</string>
+    <string name="launcher_help">Open project help</string>
+    <string name="launcher_wayland_title">Native Wayland</string>
+    <string name="launcher_wayland_subtitle">Android Hardware Buffer • wayland-0</string>
+    <string name="launcher_x11_default_title">X11 display :0</string>
+    <string name="launcher_x11_default_subtitle">X server • default display</string>
+    <string name="launcher_x11_pending_subtitle">X server • tap to attach</string>
+    <string name="launcher_x11_tagged_title">X11 • %1$s</string>
+    <string name="launcher_x11_tagged_subtitle">Tagged display • %1$s</string>
+    <string name="launcher_active">ACTIVE</string>
 
     <string name="lorie_pref_main">Preferences</string>
     <string name="lorie_pref_output">Output</string>

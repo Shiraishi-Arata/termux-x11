@@ -139,7 +139,7 @@ void OsVendorInit(void) {
     if (lorieScreen.stateFd != -1) // already initialized
         return;
 
-    lorieServerDebugEnabled = getenv("TERMUX_X11_DEBUG") != NULL;
+    lorieServerDebugEnabled = getenv("TERMUX_COMPOSITOR_DEBUG") != NULL;
 
     if (-1 == (lorieScreen.stateFd = LorieBuffer_createRegion("xserver", sizeof(*lorieScreen.shared)))) {
         dprintf(2, "FATAL: Failed to allocate server state.\n");
@@ -251,10 +251,10 @@ void ddxReady(void) {
     if (NoListenAll)
         return;
     if (!xstartupArgv) {
-        if (xstartup && !strlen(xstartup)) // allow overriding $TERMUX_X11_XSTARTUP with empty xstartup arg
+        if (xstartup && !strlen(xstartup)) // allow overriding $TERMUX_COMPOSITOR_XSTARTUP with empty xstartup arg
             return;
         if (!xstartup || !strlen(xstartup))
-            xstartup = getenv("TERMUX_X11_XSTARTUP");
+            xstartup = getenv("TERMUX_COMPOSITOR_XSTARTUP");
         if (!xstartup || !strlen(xstartup))
             return;
     }
@@ -941,7 +941,7 @@ Bool loriePresentFlip(__unused RRCrtcPtr crtc, __unused uint64_t event_id, __unu
         return FALSE;
 
     const LorieBuffer_Desc *desc = LorieBuffer_description(priv->buffer);
-    char *forceFlip = getenv("TERMUX_X11_FORCE_FLIP");
+    char *forceFlip = getenv("TERMUX_COMPOSITOR_FORCE_FLIP");
     if (desc->type == LORIEBUFFER_FD && priv->imported && !(forceFlip && strcmp(forceFlip, "1") == 0))
         return FALSE; // For some reason it does not work fine with turnip.
 

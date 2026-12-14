@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.termux.x11.customcontrols.compat.DefocusableScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.termux.compositor.customcontrols.compat.DefocusableScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="@dimen/_280sdp"
@@ -28,7 +28,7 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
-        <com.termux.x11.customcontrols.compat.AnimEditText
+        <com.termux.compositor.customcontrols.compat.AnimEditText
             android:id="@+id/editName_editText"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -53,7 +53,7 @@
             app:layout_constraintTop_toBottomOf="@id/editName_editText"
             tools:visibility="visible" />
 
-        <com.termux.x11.customcontrols.compat.AnimEditText
+        <com.termux.compositor.customcontrols.compat.AnimEditText
             android:id="@+id/editSize_editTextX"
             android:layout_width="@dimen/_128sdp"
             android:layout_height="wrap_content"
@@ -64,7 +64,7 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/editSize_textView" />
 
-        <com.termux.x11.customcontrols.compat.AnimEditText
+        <com.termux.compositor.customcontrols.compat.AnimEditText
             android:id="@+id/editSize_editTextY"
             android:layout_width="@dimen/_128sdp"
             android:layout_height="0dp"
@@ -450,4 +450,4 @@
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-</com.termux.x11.customcontrols.compat.DefocusableScrollView>
+</com.termux.compositor.customcontrols.compat.DefocusableScrollView>

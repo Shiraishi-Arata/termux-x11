@@ -60,13 +60,13 @@
         <SwitchPreferenceCompat app:key="custom_controls_enabled" app:defaultValue="true" />
         <Preference app:key="customControlsManage">
             <intent
-                android:targetPackage="com.termux.x11"
-                android:targetClass="com.termux.x11.customcontrols.ControlLayoutsActivity" />
+                android:targetPackage="com.termux.compositor"
+                android:targetClass="com.termux.compositor.customcontrols.ControlLayoutsActivity" />
         </Preference>
         <Preference app:key="customControlsEdit">
             <intent
-                android:targetPackage="com.termux.x11"
-                android:targetClass="com.termux.x11.customcontrols.CustomControlsActivity" />
+                android:targetPackage="com.termux.compositor"
+                android:targetClass="com.termux.compositor.customcontrols.CustomControlsActivity" />
         </Preference>
     </PreferenceScreen>
     <PreferenceScreen app:key="other">

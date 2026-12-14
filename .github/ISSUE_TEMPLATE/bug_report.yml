@@ -20,9 +20,9 @@ body:
         Be patient, do not expect that issue could get resolved immediately.
         
         ### Logs
-        If you need to obtain logs from the `com.termux.x11` application,
-        set the `TERMUX_X11_DEBUG` environment variable to 1, like this:
-        `TERMUX_X11_DEBUG=1 termux-x11 :0`
+        If you need to obtain logs from the `com.termux.compositor` application,
+        set the `TERMUX_COMPOSITOR_DEBUG` environment variable to 1, like this:
+        `TERMUX_COMPOSITOR_DEBUG=1 termux-compositor :0`
 
   - type: textarea
     attributes:

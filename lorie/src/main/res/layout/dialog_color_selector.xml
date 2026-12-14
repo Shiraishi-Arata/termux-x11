@@ -13,7 +13,7 @@
     android:clickable="true"
     android:focusable="true">
 
-    <com.termux.x11.customcontrols.compat.SVRectangleView
+    <com.termux.compositor.customcontrols.compat.SVRectangleView
         android:id="@+id/color_selector_rectangle_view"
         android:layout_width="0dp"
         android:layout_height="@dimen/_150sdp"
@@ -24,7 +24,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <com.termux.x11.customcontrols.compat.ColorSideBySideView
+    <com.termux.compositor.customcontrols.compat.ColorSideBySideView
         android:id="@+id/color_selector_color_view"
         android:layout_width="0dp"
         android:layout_height="@dimen/_94sdp"
@@ -33,7 +33,7 @@
         app:layout_constraintStart_toStartOf="@+id/color_selector_rectangle_view"
         app:layout_constraintTop_toBottomOf="@+id/color_selector_rectangle_view" />
 
-    <com.termux.x11.customcontrols.compat.AnimEditText
+    <com.termux.compositor.customcontrols.compat.AnimEditText
         android:id="@+id/color_selector_hex_edit"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -51,7 +51,7 @@
         tools:ignore="HardcodedText" />
 
 
-    <com.termux.x11.customcontrols.compat.AlphaView
+    <com.termux.compositor.customcontrols.compat.AlphaView
         android:id="@+id/color_selector_alpha_view"
         android:layout_width="@dimen/_25sdp"
         android:layout_height="0dp"
@@ -60,7 +60,7 @@
         app:layout_constraintEnd_toStartOf="@+id/color_selector_hue_view"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <com.termux.x11.customcontrols.compat.HueView
+    <com.termux.compositor.customcontrols.compat.HueView
         android:id="@+id/color_selector_hue_view"
         android:layout_width="@dimen/_25sdp"
         android:layout_height="0dp"

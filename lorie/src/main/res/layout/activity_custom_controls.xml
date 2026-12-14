@@ -10,7 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
-        <com.termux.x11.customcontrols.ControlLayout
+        <com.termux.compositor.customcontrols.ControlLayout
             android:id="@+id/customctrl_controllayout"
             android:layout_width="match_parent"
             android:layout_height="match_parent" />

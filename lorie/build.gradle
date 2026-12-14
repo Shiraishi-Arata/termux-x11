@@ -22,7 +22,7 @@ def hostProject = hostProjects[0]
 def hostApplicationId = hostProject.android.defaultConfig.applicationId ?: hostProject.android.namespace
 
 android {
-    namespace 'com.termux.x11'
+    namespace 'com.termux.compositor'
     //noinspection GrDeprecatedAPIUsage
     compileSdkVersion 34
     ndkVersion termuxX11NdkVersion
@@ -92,16 +92,16 @@ afterEvaluate {
                 preferences << [ type: 'Boolean',  key: node.getAttribute("app:key"), default: node.getAttribute("app:defaultValue") ]
         }
 
-        def out = file('build/generated/java/com/termux/x11/Prefs.java')
+        def out = file('build/generated/java/com/termux/compositor/Prefs.java')
         out.getParentFile().exists() || out.getParentFile().mkdirs()
         out.delete()
         out.createNewFile()
 
-        out << 'package com.termux.x11;\n'
+        out << 'package com.termux.compositor;\n'
         out << 'import java.util.HashMap;\n'
         out << 'import android.content.Context;\n'
         out << 'import android.content.SharedPreferences;\n'
-        out << 'import com.termux.x11.utils.TermuxX11ExtraKeys;\n'
+        out << 'import com.termux.compositor.utils.TermuxX11ExtraKeys;\n'
         out << '\n'
         out << 'public class Prefs extends LoriePreferences.PrefsProto {\n'
         preferences.each {

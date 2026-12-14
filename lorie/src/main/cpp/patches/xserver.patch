@@ -159,7 +159,7 @@
  {
  #if !defined(WIN32)
      OsSigHandlerPtr handler;
-+    const char *notifyParent = getenv("TERMUX_X11_NOTIFY_PARENT");
++    const char *notifyParent = getenv("TERMUX_COMPOSITOR_NOTIFY_PARENT");
  
      handler = OsSignal(SIGUSR1, SIG_IGN);
 -    if (handler == SIG_IGN)

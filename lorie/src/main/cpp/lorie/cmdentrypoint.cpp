@@ -109,7 +109,7 @@ static jboolean start(JNIEnv *env, jobject self, jobjectArray args) {
             log(ERROR, "Failed to set process affinity: %s", strerror(errno));
     }
 
-    if (getenv("TERMUX_X11_DEBUG") && !fork()) {
+    if (getenv("TERMUX_COMPOSITOR_DEBUG") && !fork()) {
         // Printing logs of local logcat.
         char pid[32] = {0};
         prctl(PR_SET_PDEATHSIG, SIGTERM);
@@ -583,7 +583,7 @@ static jobject getXConnection(JNIEnv *env, __unused jobject cls) {
 static jobject getLogcatOutput(JNIEnv *env, __unused jobject cls) {
     jclass ParcelFileDescriptorClass = env->FindClass("android/os/ParcelFileDescriptor");
     jmethodID adoptFd = env->GetStaticMethodID(ParcelFileDescriptorClass, "adoptFd", "(I)Landroid/os/ParcelFileDescriptor;");
-    const char *debug = getenv("TERMUX_X11_DEBUG");
+    const char *debug = getenv("TERMUX_COMPOSITOR_DEBUG");
     if (debug && !strcmp(debug, "1")) {
         pthread_t t;
         int p[2];
@@ -690,7 +690,7 @@ void registerCmdEntryPointNatives(JNIEnv *env) {
             {"reportFatalError", "(Ljava/lang/String;)V", (void *) &reportFatalError},
             {"connected", "()Z", (void *) +[]() -> jboolean { return conn_fd != -1; }}, // @CriticalNative
     };
-    jclass cls = env->FindClass("com/termux/x11/CmdEntryPoint");
+    jclass cls = env->FindClass("com/termux/compositor/CmdEntryPoint");
     env->RegisterNatives(cls, methods, sizeof(methods)/sizeof(methods[0]));
 }
 

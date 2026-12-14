@@ -151,7 +151,7 @@ static jlong nativeInit(JNIEnv *env, jobject thiz) {
         CharBuffer.self = FindClassOrDie(env,  "java/nio/CharBuffer");
         CharBuffer.toString = FindMethodOrDie(env, CharBuffer.self, "toString", "()Ljava/lang/String;", JNI_FALSE);
 
-        MainActivity.self = FindClassOrDie(env,  "com/termux/x11/MainActivity");
+        MainActivity.self = FindClassOrDie(env,  "com/termux/compositor/MainActivity");
         MainActivity.clientConnectedStateChanged = FindMethodOrDie(env, MainActivity.self, "clientConnectedStateChanged", "()V", JNI_FALSE);
         MainActivity.lastServerHeartbeat = env->GetFieldID(MainActivity.self, "lastServerHeartbeat", "J");
         MainActivity.resetIme = FindMethodOrDie(env, env->GetObjectClass(thiz), "resetIme", "()V", JNI_FALSE);
@@ -169,7 +169,7 @@ LorieViewResources::LorieViewResources(JNIEnv *callerEnv, jobject view) {
     vm->AttachCurrentThread(&env, nullptr);
     thiz = env->NewGlobalRef(view);
 
-    jfieldID activityField = env->GetFieldID(env->GetObjectClass(view), "activity", "Lcom/termux/x11/MainActivity;");
+    jfieldID activityField = env->GetFieldID(env->GetObjectClass(view), "activity", "Lcom/termux/compositor/MainActivity;");
     jobject a = env->GetObjectField(view, activityField);
     if (a)
         activity = env->NewGlobalRef(a);
@@ -394,7 +394,7 @@ extern char* __progname;
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, __unused void *reserved) {
     JNIEnv* env;
 
-    if (!strcmp(__progname, "com.termux.x11")) {
+    if (!strcmp(__progname, "com.termux.compositor")) {
         // Redirects stderr to logcat.
         pthread_create([]{ static pthread_t t; return &t; }(), nullptr, +[](__unused void* cookie) -> void* {
             FILE *fp;
@@ -576,11 +576,11 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, __unused void *reserved) {
             }},
     };
     vm->AttachCurrentThread(&env, nullptr);
-    jclass cls = env->FindClass("com/termux/x11/LorieView");
+    jclass cls = env->FindClass("com/termux/compositor/x11/LorieView");
 
     // Checks whether this runtime honors @CriticalNative at all: it does if probe() receives its argument first.
     constexpr jlong probeValue = 0x7e57;
-    jclass probeCls = env->FindClass("com/termux/x11/LorieView$CriticalNativeProbe");
+    jclass probeCls = env->FindClass("com/termux/compositor/x11/LorieView$CriticalNativeProbe");
     JNINativeMethod probe = {"probe", "(J)Z", (void *) +[](jlong value) -> jboolean { return value == probeValue; }};
     env->RegisterNatives(probeCls, &probe, 1);
     bool criticalNativeSupported = env->CallStaticBooleanMethod(probeCls, env->GetStaticMethodID(probeCls, "probe", "(J)Z"), probeValue);
@@ -627,7 +627,7 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, __unused void *reserved) {
                     env->CallVoidMethod(options, ActivityOptions.setLaunchWindowingMode, 5); // WINDOWING_MODE_FREEFORM
             }},
     };
-    env->RegisterNatives(env->FindClass("com/termux/x11/MainActivity"), mainActivityMethods, sizeof(mainActivityMethods)/sizeof(mainActivityMethods[0]));
+    env->RegisterNatives(env->FindClass("com/termux/compositor/MainActivity"), mainActivityMethods, sizeof(mainActivityMethods)/sizeof(mainActivityMethods[0]));
 
     registerCmdEntryPointNatives(env);
 

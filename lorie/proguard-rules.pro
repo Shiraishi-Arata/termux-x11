@@ -1,26 +1,26 @@
 -keepattributes SourceFile,LineNumberTable
 
 # Gson reads Yukari layout fields reflectively, including private width/height.
--keepclassmembers class com.termux.x11.customcontrols.CustomControls { <fields>; }
--keepclassmembers class com.termux.x11.customcontrols.ControlData { <fields>; }
--keepclassmembers class com.termux.x11.customcontrols.ControlDrawerData { <fields>; }
--keepclassmembers class com.termux.x11.customcontrols.ControlJoystickData { <fields>; }
--keepclassmembers class com.termux.x11.customcontrols.ControlInfoData { <fields>; }
--keepclassmembers enum com.termux.x11.customcontrols.ControlDrawerData$Orientation { *; }
+-keepclassmembers class com.termux.compositor.customcontrols.CustomControls { <fields>; }
+-keepclassmembers class com.termux.compositor.customcontrols.ControlData { <fields>; }
+-keepclassmembers class com.termux.compositor.customcontrols.ControlDrawerData { <fields>; }
+-keepclassmembers class com.termux.compositor.customcontrols.ControlJoystickData { <fields>; }
+-keepclassmembers class com.termux.compositor.customcontrols.ControlInfoData { <fields>; }
+-keepclassmembers enum com.termux.compositor.customcontrols.ControlDrawerData$Orientation { *; }
 
 # Keep classes/members referenced from JNI (FindClass/GetMethodID/RegisterNatives) + main entrypoint
 -keep class nu.shel.wldroid.compositor.CompositorServer { *; }
 
--keep class com.termux.x11.LorieView {
+-keep class com.termux.compositor.x11.LorieView {
     native <methods>;
     void resetIme();
 }
 
--keep class com.termux.x11.LorieView$CriticalNativeProbe {
+-keep class com.termux.compositor.x11.LorieView$CriticalNativeProbe {
     native <methods>;
 }
 
--keep class com.termux.x11.CmdEntryPoint {
+-keep class com.termux.compositor.CmdEntryPoint {
     public static void main(java.lang.String[]);
 }
 
@@ -34,7 +34,7 @@
 -dontwarn android.content.IIntentSender
 -dontwarn android.content.pm.IPackageManager
 
--keepclassmembers class com.termux.x11.** {
+-keepclassmembers class com.termux.compositor.** {
     void performReceive(android.content.Intent, int, java.lang.String, android.os.Bundle, boolean, boolean, int);
 }
 
