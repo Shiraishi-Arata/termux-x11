@@ -73,6 +73,7 @@ public class LorieView extends FrameLayout implements InputStub {
     private ClipboardManager clipboard;
     private long lastClipboardTimestamp = System.currentTimeMillis();
     private long mNativeContext;
+    private boolean nativeWaylandConnected;
     private boolean clipboardSyncEnabled = false;
     private boolean hardwareKbdScancodesWorkaround = false;
     private final InputMethodManager mIMM = (InputMethodManager)getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -574,6 +575,11 @@ public class LorieView extends FrameLayout implements InputStub {
     }
 
     void getDimensionsFromSettings(int width, int height) {
+        if (activity.isNativeWayland()) {
+            p.set(width, height);
+            return;
+        }
+
         Prefs prefs = activity.prefs;
         int w = width;
         int h = height;
@@ -927,7 +933,8 @@ public class LorieView extends FrameLayout implements InputStub {
     public void connect(int fd) { connect(mNativeContext, fd); }
     @FastNative private static native void connect(long ptr, int fd);
 
-    public boolean connected() { return connected(mNativeContext); }
+    public boolean connected() { return nativeWaylandConnected || connected(mNativeContext); }
+    void setNativeWaylandConnected(boolean connected) { nativeWaylandConnected = connected; }
     @CriticalNative private static native boolean connected(long ptr);
 
     public void startLogcat(int fd) { startLogcat(mNativeContext, fd); }

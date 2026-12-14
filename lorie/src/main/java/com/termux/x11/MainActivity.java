@@ -100,6 +100,7 @@ public class MainActivity extends AppCompatActivity implements Host {
     private final Runnable connectRetry = this::tryConnect;
     FrameLayout frm;
     TouchInputHandler mInputHandler;
+    private WaylandCompositor waylandCompositor;
     protected ICmdEntryInterface service = null;
     public TermuxX11ExtraKeys mExtraKeys;
     private CustomControlOverlay customControlOverlay;
@@ -311,7 +312,7 @@ public class MainActivity extends AppCompatActivity implements Host {
             redirected = true;
             return;
         }
-        tag = parsedTag;
+        tag = isNativeWayland() ? "native-wayland" : parsedTag;
 
         instances.put(tag, new WeakReference<>(this));
 
@@ -336,7 +337,10 @@ public class MainActivity extends AppCompatActivity implements Host {
         LorieView lorieView = findViewById(R.id.lorieView);
         View lorieParent = (View) lorieView.getParent();
 
-        mInputHandler = new TouchInputHandler(this, new InputEventSender(this, lorieView));
+        if (isNativeWayland())
+            waylandCompositor = new WaylandCompositor(this);
+        InputStub inputStub = isNativeWayland() ? waylandCompositor : lorieView;
+        mInputHandler = new TouchInputHandler(this, new InputEventSender(this, inputStub));
         mLorieKeyListener = (v, k, e) -> {
             InputDevice dev = e.getDevice();
             boolean result = mInputHandler.sendKeyEvent(e);
@@ -390,7 +394,7 @@ public class MainActivity extends AppCompatActivity implements Host {
 
         ImeHeightProvider.assistActivity(this);
 
-        IBinder pendingConnection = app.pendingConnections.remove(tag);
+        IBinder pendingConnection = isNativeWayland() ? null : app.pendingConnections.remove(tag);
         if (pendingConnection != null)
             connectToService(pendingConnection);
 
@@ -427,6 +431,11 @@ public class MainActivity extends AppCompatActivity implements Host {
     protected void onDestroy() {
         handler.removeCallbacks(screenIdleTimeoutCheck);
         handler.removeCallbacks(serverWatchdog);
+        handler.removeCallbacks(connectRetry);
+        if (waylandCompositor != null) {
+            waylandCompositor.close();
+            waylandCompositor = null;
+        }
         if (mInputHandler != null)
             mInputHandler.onDestroy();
         if (customControlOverlay != null)
@@ -733,8 +742,14 @@ public class MainActivity extends AppCompatActivity implements Host {
         }
     }
 
-    /** The X server draws into the surface itself. */
+    /** The X server or native Wayland compositor draws into the surface itself. */
     void windowChanged(Surface surface) {
+        if (isNativeWayland()) {
+            LorieView view = getLorieView();
+            waylandCompositor.onSurfaceChanged(surface, view.getMeasuredWidth(), view.getMeasuredHeight());
+            return;
+        }
+
         // The call waits for the server to take the surface, which a stalled one never does.
         surfacePending = serverStalled();
         if (service == null || surfacePending)
@@ -748,6 +763,8 @@ public class MainActivity extends AppCompatActivity implements Host {
     }
 
     void cursorWindowChanged(Surface surface) {
+        if (isNativeWayland())
+            return;
         if (service == null || serverStalled())
             return;
 
@@ -766,6 +783,12 @@ public class MainActivity extends AppCompatActivity implements Host {
     }
 
     boolean tryConnect() {
+        if (isNativeWayland() && !getLorieView().connected()) {
+            if (!waylandCompositor.hasFailed())
+                scheduleConnect();
+            return !waylandCompositor.hasFailed();
+        }
+
         if (getLorieView().connected()) {
             handler.removeCallbacks(connectRetry);
             return false;
@@ -872,11 +895,12 @@ public class MainActivity extends AppCompatActivity implements Host {
         getLorieView().requestFocus();
 
         lastServerHeartbeat = lastServerWatchdogRun = SystemClock.uptimeMillis();
-        handler.postDelayed(serverWatchdog, SERVER_WATCHDOG_INTERVAL_MS);
+        if (!isNativeWayland())
+            handler.postDelayed(serverWatchdog, SERVER_WATCHDOG_INTERVAL_MS);
     }
 
     private boolean serverStalled() {
-        return getLorieView().connected() && SystemClock.uptimeMillis() - lastServerHeartbeat > SERVER_HEARTBEAT_TIMEOUT_MS;
+        return !isNativeWayland() && getLorieView().connected() && SystemClock.uptimeMillis() - lastServerHeartbeat > SERVER_HEARTBEAT_TIMEOUT_MS;
     }
 
     private void checkServerHeartbeat() {
@@ -1390,6 +1414,25 @@ public class MainActivity extends AppCompatActivity implements Host {
         System.loadLibrary("Xlorie");
     }
 
+    boolean isNativeWayland() {
+        return false;
+    }
+
+    void onNativeWaylandReady() {
+        getLorieView().setNativeWaylandConnected(true);
+        clientConnectedStateChanged();
+        finishStartupDraw();
+        getLorieView().triggerCallback();
+        getLorieView().reloadPreferences(prefs);
+    }
+
     public static class MainActivityTagged extends MainActivity {
+    }
+
+    /** Runs only the Android Wayland backend; no X server or CmdEntryPoint is started. */
+    public static class NativeWayland extends MainActivity {
+        @Override boolean isNativeWayland() {
+            return true;
+        }
     }
 }

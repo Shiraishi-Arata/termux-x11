@@ -9,6 +9,8 @@
 -keepclassmembers enum com.termux.x11.customcontrols.ControlDrawerData$Orientation { *; }
 
 # Keep classes/members referenced from JNI (FindClass/GetMethodID/RegisterNatives) + main entrypoint
+-keep class nu.shel.wldroid.compositor.CompositorServer { *; }
+
 -keep class com.termux.x11.LorieView {
     native <methods>;
     void resetIme();
