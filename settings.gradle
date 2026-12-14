@@ -2,3 +2,10 @@ include ':shell-loader:stub'
 include ':shell-loader'
 include ':lorie'
 include ':lorie-app'
+
+// PanVK presentation requires the Android Vulkan compositor from this fork.
+includeBuild('../wldroid') {
+    dependencySubstitution {
+        substitute(module('nu.shel.wldroid:wldroid-compositor')).using(project(':compositor'))
+    }
+}
