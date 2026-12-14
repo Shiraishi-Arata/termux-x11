@@ -25,7 +25,7 @@ allprojects {
 // build is not usable here because AGP 8.9 and 9.3 cannot resolve together.
 tasks.register('wldroidAar', Exec) {
     workingDir rootProject.file('wldroid')
-    commandLine './gradlew', ':compositor:publishToMavenLocal', '-Pwldroid.skipSigning', '--no-daemon'
+    commandLine './gradlew', ':compositor:publishToMavenLocal', '-Pwldroid.skipSigning', '-PoverrideVersion=0.0.5', '--no-daemon'
 }
 
 tasks.register('clean', Delete) {
