@@ -1026,10 +1026,20 @@ public class LorieView extends FrameLayout implements InputStub {
     public void sendLockKeysState(int state) { sendLockKeysState(mNativeContext, state); }
     @FastNative private native void sendLockKeysState(long ptr, int state);
 
-    public boolean sendKeyEvent(int scanCode, int keyCode, boolean keyDown) { return sendKeyEvent(mNativeContext, scanCode, keyCode, keyDown); }
+    public boolean sendKeyEvent(int scanCode, int keyCode, boolean keyDown) {
+        if (activity.isNativeWayland())
+            return activity.getInputStub().sendKeyEvent(scanCode, keyCode, keyDown);
+        return sendKeyEvent(mNativeContext, scanCode, keyCode, keyDown);
+    }
     @FastNative private native boolean sendKeyEvent(long ptr, int scanCode, int keyCode, boolean keyDown);
 
-    public void sendTextEvent(byte[] text) { sendTextEvent(mNativeContext, text); }
+    public void sendTextEvent(byte[] text) {
+        if (activity.isNativeWayland()) {
+            activity.getInputStub().sendTextEvent(text);
+            return;
+        }
+        sendTextEvent(mNativeContext, text);
+    }
     @FastNative private native void sendTextEvent(long ptr, byte[] text);
 
     public boolean requestConnection() { return requestConnection(mNativeContext); }

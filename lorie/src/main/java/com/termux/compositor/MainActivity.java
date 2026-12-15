@@ -1428,7 +1428,7 @@ public class MainActivity extends AppCompatActivity implements Host {
         return false;
     }
 
-    InputStub getInputStub() {
+    public InputStub getInputStub() {
         return isNativeWayland() ? waylandCompositor : getLorieView();
     }
 
