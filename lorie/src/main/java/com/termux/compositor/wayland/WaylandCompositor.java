@@ -29,6 +29,12 @@ import nu.shel.wldroid.compositor.XkbExtractor;
 /** Owns the Android display/input compositor used by a nested Wayland desktop. */
 public final class WaylandCompositor implements InputStub {
     private static final String TAG = "NativeWayland";
+    private static WaylandCompositor active;
+
+    public static boolean hasActiveSession() {
+        return active != null;
+    }
+
     private static final int XI_TOUCH_BEGIN = 18;
     private static final int XI_TOUCH_UPDATE = 19;
     private static final int XI_TOUCH_END = 20;
@@ -36,7 +42,7 @@ public final class WaylandCompositor implements InputStub {
     private static final int BTN_RIGHT = 0x111;
     private static final int BTN_MIDDLE = 0x112;
 
-    private final MainActivity activity;
+    private MainActivity activity;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService preparation = Executors.newSingleThreadExecutor();
     private final CompositorSession session;
@@ -67,6 +73,13 @@ public final class WaylandCompositor implements InputStub {
         session = new CompositorSession(new CompositorConfig(
                 cacheDir.getAbsolutePath(), xkbDir, false,
                 "", "", "AUTO", false, ""));
+        if (active != null && !active.destroyed) {
+            preparation.shutdownNow();
+            destroyed = true;
+            running = active.running;
+            return;
+        }
+        active = this;
 
         XkbExtractor extractor = new XkbExtractor(context);
         preparation.execute(() -> {
@@ -89,6 +102,8 @@ public final class WaylandCompositor implements InputStub {
     }
 
     public boolean isRunning() {
+        if (this != active && active != null)
+            return active.running;
         return running;
     }
 
@@ -97,8 +112,11 @@ public final class WaylandCompositor implements InputStub {
     }
 
     public String getSocketPath() {
-        String name = session.getSocketPath().getValue();
-        return name == null ? null : new File(runtimeDir, name).getAbsolutePath();
+        WaylandCompositor owner = this == active ? this : active;
+        if (owner == null)
+            return null;
+        String name = owner.session.getSocketPath().getValue();
+        return name == null ? null : new File(owner.runtimeDir, name).getAbsolutePath();
     }
 
     public void onSurfaceChanged(Surface surface, int width, int height) {
@@ -109,13 +127,27 @@ public final class WaylandCompositor implements InputStub {
         pointerY = Math.min(pointerY, this.height - 1);
 
         if (this.surface == null) {
-            stop();
+            WaylandCompositor owner = this == active ? this : active;
+            if (owner != null) {
+                owner.running = false;
+                owner.session.pause();
+            }
             return;
         }
         startOrResize();
     }
 
     private void startOrResize() {
+        if (this != active && active != null) {
+            WaylandCompositor owner = active;
+            owner.surface = surface;
+            owner.width = Math.max(1, width);
+            owner.height = Math.max(1, height);
+            owner.activity = activity;
+            owner.startOrResize();
+            running = owner.running;
+            return;
+        }
         if (!prepared || failed || destroyed || surface == null || waitingForStop)
             return;
 
@@ -126,12 +158,13 @@ public final class WaylandCompositor implements InputStub {
         }
 
         try {
-            if (running && state == CompositorState.RUNNING) {
-                session.resizeOutput(width, height);
-            } else if (state == CompositorState.PAUSED) {
+            if (state == CompositorState.PAUSED) {
                 session.resume(surface);
                 session.resizeOutput(width, height);
                 running = true;
+            } else if (running && state == CompositorState.RUNNING) {
+                session.resume(surface);
+                session.resizeOutput(width, height);
             } else if (state != CompositorState.STARTING && state != CompositorState.RUNNING) {
                 session.start(surface);
                 session.resizeOutput(width, height);
@@ -149,6 +182,10 @@ public final class WaylandCompositor implements InputStub {
     }
 
     private void stop() {
+        if (this != active) {
+            running = false;
+            return;
+        }
         running = false;
         CompositorState state = session.getState().getValue();
         if (state == CompositorState.RUNNING || state == CompositorState.PAUSED) {
@@ -183,13 +220,21 @@ public final class WaylandCompositor implements InputStub {
     }
 
     public void close() {
+        if (this != active) {
+            destroyed = true;
+            preparation.shutdownNow();
+            running = false;
+            return;
+        }
         destroyed = true;
         preparation.shutdownNow();
         stop();
+        active = null;
     }
 
     private CompositorInput input() {
-        return session.getInput();
+        WaylandCompositor owner = this == active ? this : active;
+        return (owner != null ? owner : this).session.getInput();
     }
 
     private static long timestamp() {

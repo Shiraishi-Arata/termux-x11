@@ -19,6 +19,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.termux.compositor.wayland.WaylandCompositor;
+
 /** Display manager shown by the app icon. Display activities open only on request. */
 public final class LauncherActivity extends AppCompatActivity {
     private static final class DisplayEntry {
@@ -78,11 +80,12 @@ public final class LauncherActivity extends AppCompatActivity {
         List<DisplayEntry> displays = new ArrayList<>();
         Set<String> representedTags = new HashSet<>();
         for (MainActivity display : MainActivity.getInstances()) {
-            if (!display.getLorieView().connected())
-                continue;
-            displays.add(new DisplayEntry(display.isNativeWayland(), display.getTag(), display));
+            if (display.isNativeWayland() || display.getLorieView().connected())
+                displays.add(new DisplayEntry(display.isNativeWayland(), display.getTag(), display));
             representedTags.add(display.getTag());
         }
+        if (WaylandCompositor.hasActiveSession() && representedTags.add("native-wayland"))
+            displays.add(new DisplayEntry(true, "native-wayland", null));
 
         LorieApp app = (LorieApp) getApplication();
         for (String tag : app.getPendingConnectionTags()) {
