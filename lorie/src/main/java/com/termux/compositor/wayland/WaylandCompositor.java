@@ -169,6 +169,7 @@ public final class WaylandCompositor implements InputStub {
                 session.start(surface);
                 session.resizeOutput(width, height);
                 running = true;
+                centerPointer();
             }
 
             if (running) {
@@ -239,6 +240,15 @@ public final class WaylandCompositor implements InputStub {
 
     private static long timestamp() {
         return SystemClock.uptimeMillis();
+    }
+
+    public void centerPointer() {
+        if (this != active && active != null) {
+            active.centerPointer();
+            return;
+        }
+        if (width > 0 && height > 0)
+            movePointer(width / 2f, height / 2f, false);
     }
 
     private void movePointer(float x, float y, boolean relative) {

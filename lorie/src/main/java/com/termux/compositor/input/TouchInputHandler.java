@@ -42,6 +42,7 @@ import com.termux.compositor.x11.LorieView;
 import com.termux.compositor.MainActivity;
 import com.termux.compositor.Prefs;
 import com.termux.compositor.utils.SamsungDexUtils;
+import com.termux.compositor.wayland.WaylandCompositor;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -431,13 +432,23 @@ public class TouchInputHandler {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && view.hasPointerCapture();
     }
 
+    private void releasePointerCapture() {
+        LorieView view = mActivity.getLorieView();
+        if (!hasPointerCapture(view))
+            return;
+        view.releasePointerCapture();
+        InputStub input = mActivity.getInputStub();
+        if (input instanceof WaylandCompositor)
+            ((WaylandCompositor) input).centerPointer();
+    }
+
     public void setCapturingEnabled(boolean enabled) {
         enabled &= mActivity.getLorieView().connected();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             if (mInjector.pointerCapture && enabled)
                 mActivity.getLorieView().requestPointerCapture();
             else
-                mActivity.getLorieView().releasePointerCapture();
+                releasePointerCapture();
         }
 
         if (mInjector.pauseKeyInterceptingWithEsc) {
@@ -493,8 +504,8 @@ public class TouchInputHandler {
 
         mActivity.getRealMetrics(mMetrics);
 
-        if (!p.pointerCapture.get() && hasPointerCapture(mActivity.getLorieView()))
-            mActivity.getLorieView().releasePointerCapture();
+        if (!p.pointerCapture.get())
+            releasePointerCapture();
 
         keyIntercepting = !mInjector.pauseKeyInterceptingWithEsc || hasPointerCapture(mActivity.getLorieView());
         SamsungDexUtils.dexMetaKeyCapture(mActivity, mInjector.dexMetaKeyCapture && keyIntercepting);
