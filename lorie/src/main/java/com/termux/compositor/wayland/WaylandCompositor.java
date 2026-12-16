@@ -25,6 +25,8 @@ import com.termux.compositor.x11.LorieView;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -359,7 +361,7 @@ public final class WaylandCompositor implements InputStub {
         }
     }
 
-    private void handleNativePointerLock(boolean locked) {
+    private void handleNativePointerLock(boolean locked, float x, float y) {
         if (destroyed || nativePointerLocked == locked)
             return;
         nativePointerLocked = locked;
@@ -371,7 +373,7 @@ public final class WaylandCompositor implements InputStub {
                 view.releasePointerCapture();
         }
         if (!locked)
-            centerPointer();
+            movePointer(x, y, false);
     }
 
     private void readPointerLockPipe(ParcelFileDescriptor pipe) {
@@ -380,6 +382,8 @@ public final class WaylandCompositor implements InputStub {
         pollFd.events = (short) OsConstants.POLLIN;
         StructPollfd[] pollFds = { pollFd };
         byte[] buffer = new byte[64];
+        byte[] frame = new byte[12];
+        int frameLength = 0;
 
         try {
             while (!destroyed && !Thread.currentThread().isInterrupted()) {
@@ -412,8 +416,15 @@ public final class WaylandCompositor implements InputStub {
                 if (count <= 0)
                     break;
                 for (int i = 0; i < count; i++) {
-                    boolean locked = buffer[i] != 0;
-                    handler.post(() -> handleNativePointerLock(locked));
+                    frame[frameLength++] = buffer[i];
+                    if (frameLength != frame.length)
+                        continue;
+                    ByteBuffer event = ByteBuffer.wrap(frame).order(ByteOrder.nativeOrder());
+                    boolean locked = event.getInt() != 0;
+                    float x = event.getFloat();
+                    float y = event.getFloat();
+                    frameLength = 0;
+                    handler.post(() -> handleNativePointerLock(locked, x, y));
                 }
             }
         } catch (ErrnoException e) {
