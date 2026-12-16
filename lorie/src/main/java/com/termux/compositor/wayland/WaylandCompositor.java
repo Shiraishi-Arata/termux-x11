@@ -419,6 +419,9 @@ public final class WaylandCompositor implements InputStub {
         } catch (ErrnoException e) {
             if (!destroyed && e.errno != OsConstants.EAGAIN && e.errno != OsConstants.EINTR)
                 Log.w(TAG, "Pointer lock pipe stopped: errno " + e.errno);
+        } catch (IOException e) {
+            if (!destroyed)
+                Log.w(TAG, "Pointer lock pipe stopped: " + e.getClass().getSimpleName());
         } finally {
             try {
                 pipe.close();
