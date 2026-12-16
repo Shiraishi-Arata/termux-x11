@@ -1,9 +1,18 @@
 package com.termux.compositor.wayland;
 
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
 import android.content.Context;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructPollfd;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -12,8 +21,10 @@ import android.widget.Toast;
 
 import com.termux.compositor.MainActivity;
 import com.termux.compositor.input.InputStub;
+import com.termux.compositor.x11.LorieView;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -41,12 +52,24 @@ public final class WaylandCompositor implements InputStub {
     private static final int BTN_LEFT = 0x110;
     private static final int BTN_RIGHT = 0x111;
     private static final int BTN_MIDDLE = 0x112;
+    private static final int MAX_CLIPBOARD_BYTES = 64 * 1024 * 1024;
+    private static final long LEGACY_ECHO_WINDOW_MS = 500;
 
     private MainActivity activity;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService preparation = Executors.newSingleThreadExecutor();
     private final CompositorSession session;
     private final File runtimeDir;
+    private final ClipboardManager clipboard;
+
+    private volatile boolean clipboardEnabled;
+    private boolean clipboardConfigured;
+    private ParcelFileDescriptor clipboardPipe;
+    private Thread clipboardReaderThread;
+    private boolean applyingWaylandClipboard;
+    private String waylandEchoText;
+    private long waylandEchoTimestamp;
+    private long waylandEchoDeadline;
 
     private Surface surface;
     private int width;
@@ -54,11 +77,14 @@ public final class WaylandCompositor implements InputStub {
     private boolean prepared;
     private boolean running;
     private boolean failed;
-    private boolean destroyed;
+    private volatile boolean destroyed;
     private boolean waitingForStop;
 
     private float pointerX;
     private float pointerY;
+    private boolean nativePointerLocked;
+    private ParcelFileDescriptor pointerLockPipe;
+    private Thread pointerLockReaderThread;
     private int lockState = -1;
     private boolean stylusLeft;
     private boolean stylusRight;
@@ -67,6 +93,7 @@ public final class WaylandCompositor implements InputStub {
     public WaylandCompositor(MainActivity activity) {
         this.activity = activity;
         Context context = activity.getApplicationContext();
+        clipboard = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
         File cacheDir = context.getCacheDir();
         runtimeDir = new File(cacheDir, "wayland-runtime");
         String xkbDir = new File(cacheDir, "xkb").getAbsolutePath();
@@ -80,6 +107,7 @@ public final class WaylandCompositor implements InputStub {
             return;
         }
         active = this;
+        activity.getLorieView().setWaylandClipboardListener(this::onAndroidClipboardChanged);
 
         XkbExtractor extractor = new XkbExtractor(context);
         preparation.execute(() -> {
@@ -161,6 +189,10 @@ public final class WaylandCompositor implements InputStub {
             if (state == CompositorState.PAUSED) {
                 session.resume(surface);
                 session.resizeOutput(width, height);
+                startPointerLockReader();
+                startClipboardReader();
+                if (!clipboardConfigured)
+                    configureClipboard(true);
                 running = true;
             } else if (running && state == CompositorState.RUNNING) {
                 session.resume(surface);
@@ -168,6 +200,9 @@ public final class WaylandCompositor implements InputStub {
             } else if (state != CompositorState.STARTING && state != CompositorState.RUNNING) {
                 session.start(surface);
                 session.resizeOutput(width, height);
+                startPointerLockReader();
+                startClipboardReader();
+                configureClipboard(true);
                 running = true;
                 centerPointer();
             }
@@ -179,6 +214,338 @@ public final class WaylandCompositor implements InputStub {
         } catch (RuntimeException e) {
             Log.e(TAG, "Failed to start Android compositor", e);
             fail("Wayland compositor failed: " + e.getMessage());
+        }
+    }
+
+    /** Applies clipboardEnable changes without republishing on unrelated preference reloads. */
+    public void onClipboardPreferenceChanged() {
+        if (destroyed || !clipboardConfigured)
+            return;
+        boolean publish = !clipboardEnabled && activity.prefs.clipboardEnable.get();
+        configureClipboard(publish);
+    }
+
+    private void configureClipboard(boolean publishCurrent) {
+        clipboardConfigured = true;
+        boolean enabled = activity.prefs.clipboardEnable.get();
+        clipboardEnabled = enabled;
+        session.getClipboard().setEnabled(enabled);
+        if (!enabled)
+            clearWaylandEcho();
+        else if (publishCurrent)
+            onAndroidClipboardChanged();
+    }
+
+    private String androidClipboardText() {
+        try {
+            ClipDescription description = clipboard.getPrimaryClipDescription();
+            if (description == null ||
+                    (!description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) &&
+                     !description.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)))
+                return null;
+            ClipData clip = clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0)
+                return null;
+            return clip.getItemAt(0).coerceToText(activity).toString();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Unable to read Android text clipboard: " + e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    private void clearWaylandEcho() {
+        waylandEchoText = null;
+        waylandEchoTimestamp = Long.MIN_VALUE;
+        waylandEchoDeadline = 0;
+    }
+
+    private boolean isWaylandClipboardEcho(String text) {
+        if (applyingWaylandClipboard)
+            return true;
+        if (waylandEchoText == null || !waylandEchoText.equals(text))
+            return false;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                ClipDescription description = clipboard.getPrimaryClipDescription();
+                return description != null && description.getTimestamp() == waylandEchoTimestamp;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        if (SystemClock.uptimeMillis() <= waylandEchoDeadline) {
+            // Legacy Android has no clip timestamp; consume only the immediate echo.
+            waylandEchoText = null;
+            return true;
+        }
+        clearWaylandEcho();
+        return false;
+    }
+
+    private void onAndroidClipboardChanged() {
+        if (destroyed || !clipboardConfigured || !clipboardEnabled)
+            return;
+        String text = androidClipboardText();
+        if (text == null || isWaylandClipboardEcho(text))
+            return;
+        clearWaylandEcho();
+        session.getClipboard().setText(text);
+    }
+
+    private void receiveWaylandClipboard(byte[] bytes) {
+        if (destroyed || !clipboardEnabled)
+            return;
+        String text = new String(bytes, StandardCharsets.UTF_8);
+        waylandEchoText = text;
+        waylandEchoTimestamp = Long.MIN_VALUE;
+        waylandEchoDeadline = SystemClock.uptimeMillis() + LEGACY_ECHO_WINDOW_MS;
+        applyingWaylandClipboard = true;
+        boolean written = false;
+        try {
+            clipboard.setPrimaryClip(ClipData.newPlainText("Wayland clipboard", text));
+            written = true;
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Unable to write Android clipboard: " + e.getClass().getSimpleName());
+        } finally {
+            applyingWaylandClipboard = false;
+        }
+
+        if (written && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                ClipDescription description = clipboard.getPrimaryClipDescription();
+                waylandEchoTimestamp = description != null
+                        ? description.getTimestamp() : Long.MIN_VALUE;
+            } catch (RuntimeException e) {
+                clearWaylandEcho();
+            }
+        }
+        if (!written)
+            clearWaylandEcho();
+    }
+
+    private void startPointerLockReader() {
+        if (pointerLockPipe != null || destroyed)
+            return;
+        int fd = input().getPointerLockPipeFd();
+        if (fd < 0)
+            return;
+        try {
+            pointerLockPipe = ParcelFileDescriptor.dup(fd);
+        } catch (IOException e) {
+            Log.w(TAG, "Unable to duplicate pointer lock pipe");
+            return;
+        }
+
+        ParcelFileDescriptor pipe = pointerLockPipe;
+        pointerLockReaderThread = new Thread(
+                () -> readPointerLockPipe(pipe), "WaylandPointerLock");
+        pointerLockReaderThread.setDaemon(true);
+        pointerLockReaderThread.start();
+    }
+
+    private void stopPointerLockReader() {
+        ParcelFileDescriptor pipe = pointerLockPipe;
+        pointerLockPipe = null;
+        if (pipe != null) {
+            try {
+                pipe.close();
+            } catch (IOException ignored) {
+            }
+        }
+        if (pointerLockReaderThread != null) {
+            pointerLockReaderThread.interrupt();
+            pointerLockReaderThread = null;
+        }
+    }
+
+    private void handleNativePointerLock(boolean locked) {
+        if (destroyed || nativePointerLocked == locked)
+            return;
+        nativePointerLocked = locked;
+        LorieView view = activity.getLorieView();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (locked && !view.hasPointerCapture())
+                view.requestPointerCapture();
+            else if (!locked && view.hasPointerCapture())
+                view.releasePointerCapture();
+        }
+        if (!locked)
+            centerPointer();
+    }
+
+    private void readPointerLockPipe(ParcelFileDescriptor pipe) {
+        StructPollfd pollFd = new StructPollfd();
+        pollFd.fd = pipe.getFileDescriptor();
+        pollFd.events = (short) OsConstants.POLLIN;
+        StructPollfd[] pollFds = { pollFd };
+        byte[] buffer = new byte[64];
+
+        try {
+            while (!destroyed && !Thread.currentThread().isInterrupted()) {
+                pollFd.revents = 0;
+                int ready;
+                try {
+                    ready = Os.poll(pollFds, 250);
+                } catch (ErrnoException e) {
+                    if (e.errno == OsConstants.EINTR)
+                        continue;
+                    throw e;
+                }
+                if (ready <= 0)
+                    continue;
+                int events = pollFd.revents;
+                if ((events & (OsConstants.POLLERR | OsConstants.POLLNVAL)) != 0 ||
+                        ((events & OsConstants.POLLHUP) != 0 && (events & OsConstants.POLLIN) == 0))
+                    break;
+                if ((events & OsConstants.POLLIN) == 0)
+                    continue;
+
+                int count;
+                try {
+                    count = Os.read(pipe.getFileDescriptor(), buffer, 0, buffer.length);
+                } catch (ErrnoException e) {
+                    if (e.errno == OsConstants.EAGAIN || e.errno == OsConstants.EINTR)
+                        continue;
+                    throw e;
+                }
+                if (count <= 0)
+                    break;
+                for (int i = 0; i < count; i++) {
+                    boolean locked = buffer[i] != 0;
+                    handler.post(() -> handleNativePointerLock(locked));
+                }
+            }
+        } catch (ErrnoException e) {
+            if (!destroyed && e.errno != OsConstants.EAGAIN && e.errno != OsConstants.EINTR)
+                Log.w(TAG, "Pointer lock pipe stopped: errno " + e.errno);
+        } finally {
+            try {
+                pipe.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    private void startClipboardReader() {
+        if (clipboardPipe != null || destroyed)
+            return;
+        int fd = session.getClipboard().getPipeFd();
+        if (fd < 0)
+            return;
+        try {
+            clipboardPipe = ParcelFileDescriptor.dup(fd);
+        } catch (IOException e) {
+            Log.w(TAG, "Unable to duplicate clipboard pipe");
+            return;
+        }
+
+        ParcelFileDescriptor pipe = clipboardPipe;
+        clipboardReaderThread = new Thread(() -> readClipboardPipe(pipe), "WaylandClipboard");
+        clipboardReaderThread.setDaemon(true);
+        clipboardReaderThread.start();
+    }
+
+    private void stopClipboardReader() {
+        ParcelFileDescriptor pipe = clipboardPipe;
+        clipboardPipe = null;
+        if (pipe != null) {
+            try {
+                pipe.close();
+            } catch (IOException ignored) {
+            }
+        }
+        if (clipboardReaderThread != null) {
+            clipboardReaderThread.interrupt();
+            clipboardReaderThread = null;
+        }
+    }
+
+    private void readClipboardPipe(ParcelFileDescriptor pipe) {
+        StructPollfd pollFd = new StructPollfd();
+        pollFd.fd = pipe.getFileDescriptor();
+        pollFd.events = (short) OsConstants.POLLIN;
+        StructPollfd[] pollFds = { pollFd };
+        byte[] buffer = new byte[16 * 1024];
+        byte[] header = new byte[4];
+        int headerLength = 0;
+        byte[] payload = null;
+        int payloadLength = 0;
+
+        try {
+            while (!destroyed && !Thread.currentThread().isInterrupted()) {
+                pollFd.revents = 0;
+                int ready;
+                try {
+                    ready = Os.poll(pollFds, 250);
+                } catch (ErrnoException e) {
+                    if (e.errno == OsConstants.EINTR)
+                        continue;
+                    throw e;
+                }
+                if (ready <= 0)
+                    continue;
+                int events = pollFd.revents;
+                if ((events & (OsConstants.POLLERR | OsConstants.POLLNVAL)) != 0 ||
+                        ((events & OsConstants.POLLHUP) != 0 && (events & OsConstants.POLLIN) == 0))
+                    break;
+                if ((events & OsConstants.POLLIN) == 0)
+                    continue;
+
+                int count;
+                try {
+                    count = Os.read(pipe.getFileDescriptor(), buffer, 0, buffer.length);
+                } catch (ErrnoException e) {
+                    if (e.errno == OsConstants.EAGAIN || e.errno == OsConstants.EINTR)
+                        continue;
+                    throw e;
+                }
+                if (count <= 0)
+                    break;
+                int offset = 0;
+                while (offset < count) {
+                    if (payload == null) {
+                        int copied = Math.min(4 - headerLength, count - offset);
+                        System.arraycopy(buffer, offset, header, headerLength, copied);
+                        headerLength += copied;
+                        offset += copied;
+                        if (headerLength < 4)
+                            continue;
+
+                        int length = ((header[0] & 0xff) << 24) |
+                                ((header[1] & 0xff) << 16) |
+                                ((header[2] & 0xff) << 8) | (header[3] & 0xff);
+                        if (length < 0 || length > MAX_CLIPBOARD_BYTES)
+                            throw new IOException("Invalid clipboard frame length");
+                        payload = new byte[length];
+                        payloadLength = 0;
+                        headerLength = 0;
+                    } else {
+                        int copied = Math.min(payload.length - payloadLength, count - offset);
+                        System.arraycopy(buffer, offset, payload, payloadLength, copied);
+                        payloadLength += copied;
+                        offset += copied;
+                    }
+
+                    if (payload != null && payloadLength == payload.length) {
+                        byte[] completed = payload;
+                        payload = null;
+                        payloadLength = 0;
+                        handler.post(() -> receiveWaylandClipboard(completed));
+                    }
+                }
+            }
+        } catch (ErrnoException e) {
+            if (!destroyed && e.errno != OsConstants.EAGAIN && e.errno != OsConstants.EINTR)
+                Log.w(TAG, "Clipboard pipe stopped: errno " + e.errno);
+        } catch (IOException e) {
+            if (!destroyed)
+                Log.w(TAG, "Clipboard pipe stopped: " + e.getClass().getSimpleName());
+        } finally {
+            try {
+                pipe.close();
+            } catch (IOException ignored) {
+            }
         }
     }
 
@@ -228,6 +595,13 @@ public final class WaylandCompositor implements InputStub {
             return;
         }
         destroyed = true;
+        clipboardEnabled = false;
+        activity.getLorieView().setWaylandClipboardListener(null);
+        if (clipboardConfigured)
+            session.getClipboard().setEnabled(false);
+        clearWaylandEcho();
+        stopPointerLockReader();
+        stopClipboardReader();
         preparation.shutdownNow();
         stop();
         active = null;
@@ -252,11 +626,13 @@ public final class WaylandCompositor implements InputStub {
     }
 
     private void movePointer(float x, float y, boolean relative) {
+        float dx = relative ? x : 0f;
+        float dy = relative ? y : 0f;
         pointerX = relative ? pointerX + x : x;
         pointerY = relative ? pointerY + y : y;
         pointerX = Math.max(0, Math.min(pointerX, width - 1));
         pointerY = Math.max(0, Math.min(pointerY, height - 1));
-        input().sendPointerMotion(pointerX, pointerY, timestamp());
+        input().sendPointerMotion(pointerX, pointerY, dx, dy, timestamp());
     }
 
     private void sendPointerButton(int button, boolean down) {

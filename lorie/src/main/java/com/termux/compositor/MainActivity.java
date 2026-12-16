@@ -851,6 +851,8 @@ public class MainActivity extends AppCompatActivity implements Host {
 
         mInputHandler.reloadPreferences(prefs);
         lorieView.reloadPreferences(prefs);
+        if (waylandCompositor != null)
+            waylandCompositor.onClipboardPreferenceChanged();
 
         if (mExtraKeys != null)
             mExtraKeys.reload();

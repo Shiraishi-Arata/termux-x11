@@ -813,6 +813,12 @@ public class LorieView extends FrameLayout implements InputStub {
     }
 
     ClipboardManager.OnPrimaryClipChangedListener clipboardListener = this::handleClipboardChange;
+    private Runnable waylandClipboardListener;
+
+    /** Reuses the existing focus-gated Android listener for native Wayland. */
+    public void setWaylandClipboardListener(Runnable listener) {
+        waylandClipboardListener = listener;
+    }
 
     public void reloadPreferences(Prefs p) {
         String filtering = p.displayFilteringMode.get();
@@ -844,12 +850,12 @@ public class LorieView extends FrameLayout implements InputStub {
         // A requesting X11 client blocks on a SelectionNotify, so this must always answer, even
         // with an empty string, or the request is left unresolved.
         sendClipboardEvent(mNativeContext, text.getBytes(UTF_8));
-        if (!text.isEmpty())
-            Log.d("CLIP", "sending clipboard contents: " + text);
     }
 
     public void handleClipboardChange() {
         checkForClipboardChange();
+        if (waylandClipboardListener != null)
+            waylandClipboardListener.run();
     }
 
     public void checkForClipboardChange() {
@@ -876,6 +882,8 @@ public class LorieView extends FrameLayout implements InputStub {
         if (clipboardSyncEnabled && hasFocus) {
             clipboard.addPrimaryClipChangedListener(clipboardListener);
             checkForClipboardChange();
+            if (waylandClipboardListener != null)
+                waylandClipboardListener.run();
         } else
             clipboard.removePrimaryClipChangedListener(clipboardListener);
 
