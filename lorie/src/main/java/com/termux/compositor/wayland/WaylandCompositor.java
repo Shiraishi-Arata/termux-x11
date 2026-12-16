@@ -331,7 +331,7 @@ public final class WaylandCompositor implements InputStub {
         if (fd < 0)
             return;
         try {
-            pointerLockPipe = ParcelFileDescriptor.dup(fd);
+            pointerLockPipe = ParcelFileDescriptor.fromFd(fd);
         } catch (IOException e) {
             Log.w(TAG, "Unable to duplicate pointer lock pipe");
             return;
@@ -434,7 +434,7 @@ public final class WaylandCompositor implements InputStub {
         if (fd < 0)
             return;
         try {
-            clipboardPipe = ParcelFileDescriptor.dup(fd);
+            clipboardPipe = ParcelFileDescriptor.fromFd(fd);
         } catch (IOException e) {
             Log.w(TAG, "Unable to duplicate clipboard pipe");
             return;
