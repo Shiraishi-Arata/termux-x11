@@ -32,6 +32,7 @@ public class CallbackBridge {
     public static boolean holdingCtrl = false;
     public static boolean holdingNumlock = false;
     public static boolean holdingShift = false;
+    public static boolean holdingSuper = false;
 
     private static boolean grabbing = false;
     private static final List<GrabListener> grabListeners = new ArrayList<>();
@@ -61,6 +62,7 @@ public class CallbackBridge {
         if (holdingShift) mods |= 0x1;
         if (holdingCtrl) mods |= 0x2;
         if (holdingAlt) mods |= 0x4;
+        if (holdingSuper) mods |= 0x8;
         return mods;
     }
 
@@ -83,6 +85,10 @@ public class CallbackBridge {
                 break;
             case LwjglGlfwKeycode.GLFW_KEY_NUM_LOCK:
                 holdingNumlock = isDown;
+                break;
+            case LwjglGlfwKeycode.GLFW_KEY_LEFT_SUPER:
+            case LwjglGlfwKeycode.GLFW_KEY_RIGHT_SUPER:
+                holdingSuper = isDown;
                 break;
             default:
                 break;

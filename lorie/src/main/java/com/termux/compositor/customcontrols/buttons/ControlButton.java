@@ -278,6 +278,11 @@ public class ControlButton extends TextView implements ControlInterface {
             case ControlData.SPECIALBTN_MENU:
                 mControlLayout.notifyAppMenu();
                 break;
+
+            case ControlData.SPECIALBTN_SUPER:
+                mControlLayout.sendKeyPress(LwjglGlfwKeycode.GLFW_KEY_LEFT_SUPER, mControlLayout.getCurrentMods(), isDown);
+                mControlLayout.setModifiers(LwjglGlfwKeycode.GLFW_KEY_LEFT_SUPER, isDown);
+                break;
         }
     }
 
@@ -294,6 +299,9 @@ public class ControlButton extends TextView implements ControlInterface {
                 mControlLayout.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_MIDDLE, false);
             } else if (keycode == ControlData.SPECIALBTN_MOUSESEC) {
                 mControlLayout.sendMouseButton(LwjglGlfwKeycode.GLFW_MOUSE_BUTTON_RIGHT, false);
+            } else if (keycode == ControlData.SPECIALBTN_SUPER) {
+                mControlLayout.sendKeyPress(LwjglGlfwKeycode.GLFW_KEY_LEFT_SUPER, mControlLayout.getCurrentMods(), false);
+                mControlLayout.setModifiers(LwjglGlfwKeycode.GLFW_KEY_LEFT_SUPER, false);
             }
         }
         mIsToggled = false;

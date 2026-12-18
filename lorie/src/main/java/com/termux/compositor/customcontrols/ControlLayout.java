@@ -51,7 +51,7 @@ public class ControlLayout extends FrameLayout {
 	/* Accessible when inside the game by ControlInterface implementations, cached for perf. */
 	private View mGameSurface = null;
 	private CallbackBridge.InputBridge inputBridge;
-	private boolean holdingShift, holdingCtrl, holdingAlt;
+	private boolean holdingShift, holdingCtrl, holdingAlt, holdingSuper;
 
 	/* Cache to buttons for performance purposes */
 	private List<ControlInterface> mButtons;
@@ -509,12 +509,12 @@ public class ControlLayout extends FrameLayout {
 	/** Keeps simultaneous Termux:X11 windows on independent X11 input pipelines. */
 	public void setInputBridge(CallbackBridge.InputBridge bridge) {
 		inputBridge = bridge;
-		holdingShift = holdingCtrl = holdingAlt = false;
+		holdingShift = holdingCtrl = holdingAlt = holdingSuper = false;
 	}
 
 	public int getCurrentMods() {
 		if (inputBridge == null) return CallbackBridge.getCurrentMods();
-		return (holdingShift ? 0x1 : 0) | (holdingCtrl ? 0x2 : 0) | (holdingAlt ? 0x4 : 0);
+		return (holdingShift ? 0x1 : 0) | (holdingCtrl ? 0x2 : 0) | (holdingAlt ? 0x4 : 0) | (holdingSuper ? 0x8 : 0);
 	}
 
 	public void setModifiers(int keycode, boolean isDown) {
@@ -534,6 +534,10 @@ public class ControlLayout extends FrameLayout {
 			case LwjglGlfwKeycode.GLFW_KEY_LEFT_ALT:
 			case LwjglGlfwKeycode.GLFW_KEY_RIGHT_ALT:
 				holdingAlt = isDown;
+				break;
+			case LwjglGlfwKeycode.GLFW_KEY_LEFT_SUPER:
+			case LwjglGlfwKeycode.GLFW_KEY_RIGHT_SUPER:
+				holdingSuper = isDown;
 				break;
 			default:
 				break;
