@@ -37,6 +37,7 @@ import nu.shel.wldroid.compositor.CompositorConfig;
 import nu.shel.wldroid.compositor.CompositorInput;
 import nu.shel.wldroid.compositor.CompositorSession;
 import nu.shel.wldroid.compositor.CompositorState;
+import nu.shel.wldroid.compositor.CursorThemeExtractor;
 import nu.shel.wldroid.compositor.XkbExtractor;
 
 /** Owns the Android display/input compositor used by a nested Wayland desktop. */
@@ -99,6 +100,7 @@ public final class WaylandCompositor implements InputStub {
         File cacheDir = context.getCacheDir();
         runtimeDir = new File(cacheDir, "wayland-runtime");
         String xkbDir = new File(cacheDir, "xkb").getAbsolutePath();
+        String cursorDir = new File(cacheDir, "cursors").getAbsolutePath();
         session = new CompositorSession(new CompositorConfig(
                 cacheDir.getAbsolutePath(), xkbDir, false,
                 "", "", "AUTO", false, ""));
@@ -112,22 +114,34 @@ public final class WaylandCompositor implements InputStub {
         activity.getLorieView().setWaylandClipboardListener(this::onAndroidClipboardChanged);
 
         XkbExtractor extractor = new XkbExtractor(context);
+        CursorThemeExtractor cursorExtractor = new CursorThemeExtractor(context);
         preparation.execute(() -> {
             try {
                 if (!extractor.isExtracted(xkbDir)) {
                     BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE,
                             (scope, continuation) -> extractor.extract(xkbDir, continuation));
                 }
-                handler.post(() -> {
-                    if (destroyed)
-                        return;
-                    prepared = true;
-                    startOrResize();
-                });
             } catch (Exception e) {
                 Log.e(TAG, "Failed to extract XKB data", e);
                 handler.post(() -> fail("XKB setup failed: " + e.getMessage()));
+                return;
             }
+            try {
+                if (!cursorExtractor.isExtracted(cursorDir)) {
+                    BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE,
+                            (scope, continuation) -> cursorExtractor.extract(cursorDir, continuation));
+                }
+            } catch (Exception e) {
+                // The native compositor falls back to its built-in cursor set
+                // when the full XCursor theme is unavailable.
+                Log.w(TAG, "Failed to extract cursor theme, using built-in fallback", e);
+            }
+            handler.post(() -> {
+                if (destroyed)
+                    return;
+                prepared = true;
+                startOrResize();
+            });
         });
     }
 
