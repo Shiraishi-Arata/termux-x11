@@ -201,6 +201,7 @@ public final class WaylandCompositor implements InputStub {
                 session.resizeOutput(width, height);
             } else if (state != CompositorState.STARTING && state != CompositorState.RUNNING) {
                 session.start(surface);
+                configureSocketAccess();
                 session.resizeOutput(width, height);
                 startPointerLockReader();
                 startClipboardReader();
@@ -216,6 +217,16 @@ public final class WaylandCompositor implements InputStub {
         } catch (RuntimeException e) {
             Log.e(TAG, "Failed to start Android compositor", e);
             fail("Wayland compositor failed: " + e.getMessage());
+        }
+    }
+
+    /** The root-managed chroot bind crosses Android UIDs; refresh access on every native start. */
+    private void configureSocketAccess() {
+        try {
+            Os.chmod(runtimeDir.getAbsolutePath(), 0711);
+            Os.chmod(getSocketPath(), 0666);
+        } catch (ErrnoException e) {
+            throw new IllegalStateException("Failed to expose the Wayland socket to the chroot", e);
         }
     }
 
