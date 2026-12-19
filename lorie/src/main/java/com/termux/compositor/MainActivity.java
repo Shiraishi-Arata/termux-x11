@@ -748,7 +748,13 @@ public class MainActivity extends AppCompatActivity implements Host {
     public void windowChanged(Surface surface) {
         if (isNativeWayland()) {
             LorieView view = getLorieView();
-            waylandCompositor.onSurfaceChanged(surface, view.getMeasuredWidth(), view.getMeasuredHeight());
+            int width = view.getPictureWidth();
+            int height = view.getPictureHeight();
+            if (width <= 0 || height <= 0) {
+                width = view.getMeasuredWidth();
+                height = view.getMeasuredHeight();
+            }
+            waylandCompositor.onSurfaceChanged(surface, width, height);
             return;
         }
 

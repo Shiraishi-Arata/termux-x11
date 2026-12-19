@@ -577,11 +577,6 @@ public class LorieView extends FrameLayout implements InputStub {
     }
 
     void getDimensionsFromSettings(int width, int height) {
-        if (activity.isNativeWayland()) {
-            p.set(width, height);
-            return;
-        }
-
         Prefs prefs = activity.prefs;
         int w = width;
         int h = height;
@@ -625,6 +620,16 @@ public class LorieView extends FrameLayout implements InputStub {
         int rounded = Math.max(granularity, width - width % granularity);
         // 1366 is not a multiple of it, and libxcvt makes an exception for exactly this size.
         p.set(rounded == 1360 && height == 768 ? 1366 : rounded, height);
+    }
+
+    /** Logical size the compositor renders at (after resolution settings). */
+    public int getPictureWidth() {
+        return p.x;
+    }
+
+    /** Logical size the compositor renders at (after resolution settings). */
+    public int getPictureHeight() {
+        return p.y;
     }
 
     private Matrix getInputTransform() {
