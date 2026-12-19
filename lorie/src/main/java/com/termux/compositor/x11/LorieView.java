@@ -814,10 +814,29 @@ public class LorieView extends FrameLayout implements InputStub {
 
     ClipboardManager.OnPrimaryClipChangedListener clipboardListener = this::handleClipboardChange;
     private Runnable waylandClipboardListener;
+    private boolean clipboardListenerRegistered;
 
-    /** Reuses the existing focus-gated Android listener for native Wayland. */
+    /** Receives Android clipboard changes for native Wayland independently of view focus. */
     public void setWaylandClipboardListener(Runnable listener) {
         waylandClipboardListener = listener;
+        updateClipboardListener();
+    }
+
+    private void updateClipboardListener() {
+        boolean shouldRegister = clipboardSyncEnabled &&
+                (hasWindowFocus() || waylandClipboardListener != null);
+        if (shouldRegister == clipboardListenerRegistered)
+            return;
+
+        clipboardListenerRegistered = shouldRegister;
+        if (shouldRegister) {
+            clipboard.addPrimaryClipChangedListener(clipboardListener);
+            checkForClipboardChange();
+            if (waylandClipboardListener != null)
+                waylandClipboardListener.run();
+        } else {
+            clipboard.removePrimaryClipChangedListener(clipboardListener);
+        }
     }
 
     public void reloadPreferences(Prefs p) {
@@ -827,6 +846,7 @@ public class LorieView extends FrameLayout implements InputStub {
         hardwareKbdScancodesWorkaround = p.hardwareKbdScancodesWorkaround.get();
         clipboardSyncEnabled = p.clipboardEnable.get();
         setClipboardSyncEnabled(mNativeContext, clipboardSyncEnabled, clipboardSyncEnabled);
+        updateClipboardListener();
         activity.refreshInputDevices();
     }
 
@@ -879,14 +899,7 @@ public class LorieView extends FrameLayout implements InputStub {
 
         requestFocus();
 
-        if (clipboardSyncEnabled && hasFocus) {
-            clipboard.addPrimaryClipChangedListener(clipboardListener);
-            checkForClipboardChange();
-            if (waylandClipboardListener != null)
-                waylandClipboardListener.run();
-        } else
-            clipboard.removePrimaryClipChangedListener(clipboardListener);
-
+        updateClipboardListener();
         activity.refreshInputDevices();
     }
 
