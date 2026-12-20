@@ -85,6 +85,7 @@ public final class WaylandCompositor implements WaylandDisplay {
     private int height;
     private boolean prepared;
     private boolean running;
+    private boolean startDeferred;
     private boolean failed;
     private volatile boolean destroyed;
     private boolean waitingForStop;
@@ -157,6 +158,19 @@ public final class WaylandCompositor implements WaylandDisplay {
         });
     }
 
+    /**
+     * Delays the native session start. A running session host announces
+     * itself within a second; starting a second compositor in the meantime
+     * would steal the Wayland socket from it. Cancelled by {@link #close()}.
+     */
+    public void deferStart(long delayMs) {
+        startDeferred = true;
+        handler.postDelayed(() -> {
+            startDeferred = false;
+            startOrResize();
+        }, delayMs);
+    }
+
     public boolean isRunning() {
         if (this != active && active != null)
             return active.running;
@@ -208,6 +222,8 @@ public final class WaylandCompositor implements WaylandDisplay {
             return;
         }
         if (!prepared || failed || destroyed || surface == null || waitingForStop)
+            return;
+        if (startDeferred)
             return;
 
         CompositorState state = session.getState().getValue();

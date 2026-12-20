@@ -1457,8 +1457,10 @@ public class MainActivity extends AppCompatActivity implements Host {
             Log.i("MainActivity", "Wayland display: attaching to session host");
             return new RemoteWaylandSession(this, IWaylandSession.Stub.asInterface(pending));
         }
-        Log.i("MainActivity", "Wayland display: no host announced, starting locally");
-        return new WaylandCompositor(this);
+        Log.i("MainActivity", "Wayland display: no host announced yet, deferring local start");
+        WaylandCompositor local = new WaylandCompositor(this);
+        local.deferStart(1500);
+        return local;
     }
 
     /** Called when a Wayland session host announces itself over ACTION_START. */
