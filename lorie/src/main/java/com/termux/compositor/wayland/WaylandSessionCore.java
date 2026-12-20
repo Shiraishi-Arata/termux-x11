@@ -492,24 +492,42 @@ public final class WaylandSessionCore implements InputStub {
             movePointer(width / 2f, height / 2f, false);
     }
 
-    private final Runnable recenterPointer = () -> {
-        if (!userPointerActivity)
+    private static final long RECENTER_INTERVAL_MS = 500;
+    private static final long RECENTER_WINDOW_MS = 30000;
+    private long attachTime;
+    private int attachClientCount;
+
+    private Runnable recenterPointer;
+
+    private void recenterPointerTick() {
+        if (userPointerActivity)
+            return;
+        // A client that has just connected can place the seat cursor in the
+        // top-left corner; center again whenever the client set changed.
+        int count = session.readClientCount();
+        if (count != attachClientCount) {
+            attachClientCount = count;
             centerPointer();
-    };
+        }
+        if (SystemClock.uptimeMillis() - attachTime < RECENTER_WINDOW_MS)
+            handler.postDelayed(recenterPointer, RECENTER_INTERVAL_MS);
+    }
 
     /**
-     * Centers the pointer when an output is attached. A client that maps after
-     * the attach can reset the seat cursor to the top-left corner, so center
-     * once more shortly after - unless the user already moved the pointer.
+     * Centers the pointer when an output is attached, then watches for the
+     * client that maps afterwards and may reset the cursor to the corner. The
+     * watch ends after a bounded window or as soon as the user moves the
+     * pointer.
      */
-    private static final long[] RECENTER_DELAYS_MS = {300, 1000, 2500};
-
     private void centerPointerAfterAttach() {
         userPointerActivity = false;
+        attachTime = SystemClock.uptimeMillis();
+        attachClientCount = session.readClientCount();
         centerPointer();
+        if (recenterPointer == null)
+            recenterPointer = this::recenterPointerTick;
         handler.removeCallbacks(recenterPointer);
-        for (long delay : RECENTER_DELAYS_MS)
-            handler.postDelayed(recenterPointer, delay);
+        handler.postDelayed(recenterPointer, RECENTER_INTERVAL_MS);
     }
 
     private static long timestamp() {
