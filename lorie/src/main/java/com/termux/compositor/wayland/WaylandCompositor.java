@@ -46,7 +46,12 @@ public final class WaylandCompositor implements InputStub {
     private static WaylandCompositor active;
 
     public static boolean hasActiveSession() {
-        return active != null;
+        WaylandCompositor owner = active;
+        if (owner == null || owner.destroyed || owner.failed)
+            return false;
+        CompositorState state = owner.session.getState().getValue();
+        return state == CompositorState.STARTING || state == CompositorState.RUNNING
+                || state == CompositorState.PAUSED;
     }
 
     private static final int XI_TOUCH_BEGIN = 18;
@@ -75,6 +80,7 @@ public final class WaylandCompositor implements InputStub {
     private long waylandEchoDeadline;
 
     private Surface surface;
+    private Surface attachedSurface;
     private int width;
     private int height;
     private boolean prepared;
@@ -104,6 +110,11 @@ public final class WaylandCompositor implements InputStub {
         session = new CompositorSession(new CompositorConfig(
                 cacheDir.getAbsolutePath(), xkbDir, false,
                 "", "", "AUTO", false, ""));
+        if (active != null && active.failed) {
+            // A failed session can never be resumed; take over instead of
+            // delegating every future display to it.
+            active.close();
+        }
         if (active != null && !active.destroyed) {
             preparation.shutdownNow();
             destroyed = true;
@@ -172,8 +183,11 @@ public final class WaylandCompositor implements InputStub {
 
         if (this.surface == null) {
             WaylandCompositor owner = this == active ? this : active;
-            if (owner != null) {
+            // A display activity that is going away must not detach the output a
+            // newer activity has already reattached to the same session.
+            if (owner != null && owner.activity == activity) {
                 owner.running = false;
+                owner.attachedSurface = null;
                 owner.session.pause();
             }
             return;
@@ -205,16 +219,25 @@ public final class WaylandCompositor implements InputStub {
             if (state == CompositorState.PAUSED) {
                 session.resume(surface);
                 session.resizeOutput(width, height);
+                attachedSurface = surface;
                 startPointerLockReader();
                 startClipboardReader();
                 if (!clipboardConfigured)
                     configureClipboard(true);
                 running = true;
             } else if (running && state == CompositorState.RUNNING) {
-                session.resume(surface);
+                // The display activity was recreated (or crashed) without
+                // detaching its surface: resume() is a no-op while RUNNING, so
+                // force the native output onto the new surface.
+                if (surface != attachedSurface) {
+                    session.pause();
+                    session.resume(surface);
+                    attachedSurface = surface;
+                }
                 session.resizeOutput(width, height);
             } else if (state != CompositorState.STARTING && state != CompositorState.RUNNING) {
                 session.start(surface);
+                attachedSurface = surface;
                 configureSocketAccess();
                 session.resizeOutput(width, height);
                 startPointerLockReader();
