@@ -63,6 +63,7 @@ public final class WaylandSessionCore implements InputStub {
     private int height;
     private float pointerX;
     private float pointerY;
+    private boolean userPointerActivity;
     private boolean running;
     private boolean failed;
     private boolean destroyed;
@@ -147,6 +148,7 @@ public final class WaylandSessionCore implements InputStub {
                 startPointerLockReader();
                 startClipboardReader();
                 running = true;
+                centerPointerAfterAttach();
             } else if (running && state == CompositorState.RUNNING) {
                 // A recreated display can hand over a new Surface while the
                 // session is RUNNING; resume() is a no-op there, so force the
@@ -155,6 +157,7 @@ public final class WaylandSessionCore implements InputStub {
                     session.pause();
                     session.resume(surface);
                     attachedSurface = surface;
+                    centerPointerAfterAttach();
                 }
                 session.resizeOutput(width, height);
             } else if (state != CompositorState.STARTING && state != CompositorState.RUNNING) {
@@ -165,7 +168,7 @@ public final class WaylandSessionCore implements InputStub {
                 startPointerLockReader();
                 startClipboardReader();
                 running = true;
-                centerPointer();
+                centerPointerAfterAttach();
             }
 
             if (running && callback != null) {
@@ -489,6 +492,26 @@ public final class WaylandSessionCore implements InputStub {
             movePointer(width / 2f, height / 2f, false);
     }
 
+    private final Runnable recenterPointer = () -> {
+        if (!userPointerActivity)
+            centerPointer();
+    };
+
+    /**
+     * Centers the pointer when an output is attached. A client that maps after
+     * the attach can reset the seat cursor to the top-left corner, so center
+     * once more shortly after - unless the user already moved the pointer.
+     */
+    private static final long[] RECENTER_DELAYS_MS = {300, 1000, 2500};
+
+    private void centerPointerAfterAttach() {
+        userPointerActivity = false;
+        centerPointer();
+        handler.removeCallbacks(recenterPointer);
+        for (long delay : RECENTER_DELAYS_MS)
+            handler.postDelayed(recenterPointer, delay);
+    }
+
     private static long timestamp() {
         return SystemClock.uptimeMillis();
     }
@@ -512,6 +535,7 @@ public final class WaylandSessionCore implements InputStub {
 
     @Override
     public void sendMouseEvent(float x, float y, int whichButton, boolean buttonDown, boolean relative) {
+        userPointerActivity = true;
         if (whichButton == BUTTON_SCROLL) {
             sendMouseWheelEvent(x, y);
             return;
@@ -548,6 +572,7 @@ public final class WaylandSessionCore implements InputStub {
 
     @Override
     public void sendTouchEvent(int action, int pointerId, int x, int y) {
+        userPointerActivity = true;
         int androidAction;
         switch (action) {
             case XI_TOUCH_BEGIN: androidAction = MotionEvent.ACTION_DOWN; break;
@@ -561,6 +586,7 @@ public final class WaylandSessionCore implements InputStub {
     @Override
     public void sendStylusEvent(float x, float y, int pressure, int tiltX, int tiltY,
                                 int orientation, int buttons, boolean eraser, boolean mouseMode) {
+        userPointerActivity = true;
         movePointer(x, y, false);
         boolean left = pressure > 0 && !eraser;
         boolean right = pressure > 0 && eraser;
