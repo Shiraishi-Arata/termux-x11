@@ -41,7 +41,7 @@ import nu.shel.wldroid.compositor.CursorThemeExtractor;
 import nu.shel.wldroid.compositor.XkbExtractor;
 
 /** Owns the Android display/input compositor used by a nested Wayland desktop. */
-public final class WaylandCompositor implements InputStub {
+public final class WaylandCompositor implements WaylandDisplay {
     private static final String TAG = "NativeWayland";
     private static WaylandCompositor active;
 

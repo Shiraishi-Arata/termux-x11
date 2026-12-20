@@ -535,6 +535,11 @@ public class LorieView extends FrameLayout implements InputStub {
         updateViewport();
     }
 
+    public boolean hasValidSurface() {
+        Surface surface = pictureView.getHolder().getSurface();
+        return surface != null && surface.isValid();
+    }
+
     private void placeCursor() {
         if (mNativeContext == 0 || inputSourceWidth <= 0.f || inputSourceHeight <= 0.f || !getCursorState(mNativeContext, cursorState))
             return;

@@ -43,9 +43,15 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
      * @param args The command-line arguments
      */
     public static void main(String[] args) {
-        initEntryPoint();
-        android.util.Log.i("CmdEntryPoint", "commit " + BuildConfig.COMMIT);
-        handler.post(() -> new CmdEntryPoint(args));
+        boolean wayland = WaylandEntryPoint.isWaylandMode(args);
+        initEntryPoint(wayland ? "libwldroid-compositor.so" : "libXlorie.so");
+        android.util.Log.i("CmdEntryPoint", "commit " + BuildConfig.COMMIT + (wayland ? " wayland" : " x11"));
+        handler.post(() -> {
+            if (wayland)
+                new WaylandEntryPoint(args);
+            else
+                new CmdEntryPoint(args);
+        });
         Looper.loop();
     }
 
@@ -195,10 +201,10 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
         handler = new Handler();
     }
 
-    private static void initEntryPoint() {
+    private static void initEntryPoint(String libraryName) {
         ctx = createContext();
 
-        String path = "lib/" + (android.os.Process.is64Bit() ? Build.SUPPORTED_64_BIT_ABIS[0] : Build.SUPPORTED_32_BIT_ABIS[0]) + "/libXlorie.so";
+        String path = "lib/" + (android.os.Process.is64Bit() ? Build.SUPPORTED_64_BIT_ABIS[0] : Build.SUPPORTED_32_BIT_ABIS[0]) + "/" + libraryName;
         ClassLoader loader = CmdEntryPoint.class.getClassLoader();
         URL res = loader != null ? loader.getResource(path) : null;
         String libPath = res != null ? res.getFile().replace("file:", "") : null;

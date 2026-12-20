@@ -40,9 +40,14 @@ public class LorieApp extends Application {
     public final Prefs secondaryPrefs = new Prefs();
     public NotificationManager notificationManager;
     public final Map<String, IBinder> pendingConnections = new HashMap<>();
+    public final Map<String, IBinder> pendingWaylandConnections = new HashMap<>();
 
     Set<String> getPendingConnectionTags() {
         return pendingConnections.keySet();
+    }
+
+    Set<String> getPendingWaylandConnectionTags() {
+        return pendingWaylandConnections.keySet();
     }
 
     private Notification baseNotification;
@@ -142,7 +147,26 @@ public class LorieApp extends Application {
         switch (action == null ? "" : action) {
             case ACTION_START: {
                 Bundle bundle = intent.getBundleExtra(null);
-                IBinder binder = bundle == null ? null : bundle.getBinder(null);
+                if (bundle == null)
+                    break;
+                IBinder waylandBinder = bundle.getBinder(WaylandEntryPoint.WAYLAND_BINDER_KEY);
+                if (waylandBinder != null) {
+                    Log.i("LorieApp", "Wayland session announced, tag=" + tag
+                            + " activity=" + activity);
+                    if (activity != null && activity.isNativeWayland()
+                            && !activity.isFinishing() && !activity.isDestroyed()) {
+                        activity.connectToWaylandSession(waylandBinder);
+                    } else if (pendingWaylandConnections.get(tag) != waylandBinder) {
+                        pendingWaylandConnections.put(tag, waylandBinder);
+                        try {
+                            waylandBinder.linkToDeath(
+                                    () -> onWaylandConnectionDied(tag, waylandBinder), 0);
+                        } catch (RemoteException ignored) {
+                        }
+                    }
+                    break;
+                }
+                IBinder binder = bundle.getBinder(null);
                 if (binder == null)
                     break;
 
@@ -206,6 +230,14 @@ public class LorieApp extends Application {
         MainActivity activity = MainActivity.getInstance(tag);
         if (activity != null && activity.service != null && activity.service.asBinder() == binder)
             activity.disconnectService();
+    }
+
+    private void onWaylandConnectionDied(String tag, IBinder binder) {
+        pendingWaylandConnections.remove(tag, binder);
+
+        MainActivity activity = MainActivity.getInstance(tag);
+        if (activity != null)
+            activity.onWaylandSessionDied();
     }
 
     public static class Receiver extends BroadcastReceiver {

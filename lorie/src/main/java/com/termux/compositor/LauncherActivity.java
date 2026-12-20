@@ -13,6 +13,8 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import android.util.Log;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -88,6 +90,11 @@ public final class LauncherActivity extends AppCompatActivity {
             displays.add(new DisplayEntry(true, "native-wayland", null));
 
         LorieApp app = (LorieApp) getApplication();
+        for (String tag : app.getPendingWaylandConnectionTags()) {
+            String displayTag = tag == null ? "" : tag;
+            if (representedTags.add(displayTag))
+                displays.add(new DisplayEntry(true, displayTag, null));
+        }
         for (String tag : app.getPendingConnectionTags()) {
             String displayTag = tag == null ? "" : tag;
             if (representedTags.add(displayTag))
@@ -104,6 +111,7 @@ public final class LauncherActivity extends AppCompatActivity {
         if (signature.toString().equals(lastSignature))
             return;
         lastSignature = signature.toString();
+        Log.i("LauncherActivity", "displays: " + signature);
 
         displayList.removeAllViews();
         LayoutInflater inflater = getLayoutInflater();

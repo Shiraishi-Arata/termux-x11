@@ -79,7 +79,9 @@ import com.termux.compositor.utils.ImeHeightProvider;
 import com.termux.compositor.utils.KeyInterceptor;
 import com.termux.compositor.utils.TermuxX11ExtraKeys;
 import com.termux.compositor.utils.X11ToolbarViewPager;
+import com.termux.compositor.wayland.RemoteWaylandSession;
 import com.termux.compositor.wayland.WaylandCompositor;
+import com.termux.compositor.wayland.WaylandDisplay;
 import com.termux.compositor.x11.LorieView;
 
 import java.lang.ref.WeakReference;
@@ -102,7 +104,7 @@ public class MainActivity extends AppCompatActivity implements Host {
     private final Runnable connectRetry = this::tryConnect;
     FrameLayout frm;
     TouchInputHandler mInputHandler;
-    private WaylandCompositor waylandCompositor;
+    private WaylandDisplay waylandCompositor;
     protected ICmdEntryInterface service = null;
     public TermuxX11ExtraKeys mExtraKeys;
     private CustomControlOverlay customControlOverlay;
@@ -340,7 +342,7 @@ public class MainActivity extends AppCompatActivity implements Host {
         View lorieParent = (View) lorieView.getParent();
 
         if (isNativeWayland())
-            waylandCompositor = new WaylandCompositor(this);
+            waylandCompositor = createWaylandDisplay();
         InputStub inputStub = isNativeWayland() ? waylandCompositor : lorieView;
         mInputHandler = new TouchInputHandler(this, new InputEventSender(this, inputStub));
         mLorieKeyListener = (v, k, e) -> {
@@ -1446,6 +1448,47 @@ public class MainActivity extends AppCompatActivity implements Host {
         finishStartupDraw();
         getLorieView().triggerCallback();
         getLorieView().reloadPreferences(prefs);
+    }
+
+    /** Attaches to the long-lived session host if one announced itself, else runs locally. */
+    private WaylandDisplay createWaylandDisplay() {
+        IBinder pending = app.pendingWaylandConnections.remove(tag);
+        if (pending != null) {
+            Log.i("MainActivity", "Wayland display: attaching to session host");
+            return new RemoteWaylandSession(this, IWaylandSession.Stub.asInterface(pending));
+        }
+        Log.i("MainActivity", "Wayland display: no host announced, starting locally");
+        return new WaylandCompositor(this);
+    }
+
+    /** Called when a Wayland session host announces itself over ACTION_START. */
+    void connectToWaylandSession(IBinder binder) {
+        if (!isNativeWayland() || isFinishing() || isDestroyed())
+            return;
+        Log.i("MainActivity", "connectToWaylandSession current="
+                + waylandCompositor);
+        if (waylandCompositor instanceof RemoteWaylandSession) {
+            if (((RemoteWaylandSession) waylandCompositor).isConnectedTo(binder))
+                sendValidSurface();
+            return;
+        }
+        if (waylandCompositor != null)
+            waylandCompositor.close();
+        waylandCompositor = new RemoteWaylandSession(this, IWaylandSession.Stub.asInterface(binder));
+        sendValidSurface();
+    }
+
+    private void sendValidSurface() {
+        if (getLorieView().hasValidSurface())
+            getLorieView().sendSurface();
+    }
+
+    /** The host process died; a remote display has nothing left to show. */
+    void onWaylandSessionDied() {
+        if (waylandCompositor instanceof RemoteWaylandSession) {
+            waylandCompositor.close();
+            finish();
+        }
     }
 
     public static class MainActivityTagged extends MainActivity {
