@@ -1470,8 +1470,10 @@ public class MainActivity extends AppCompatActivity implements Host {
         Log.i("MainActivity", "connectToWaylandSession current="
                 + waylandCompositor);
         if (waylandCompositor instanceof RemoteWaylandSession) {
-            if (((RemoteWaylandSession) waylandCompositor).isConnectedTo(binder))
-                sendValidSurface();
+            // Already attached: real Surface changes arrive through the
+            // SurfaceHolder callback. Re-sending here would force a
+            // pause/resume on every broadcast (the holder hands out a new
+            // Surface object each call, so identity cannot deduplicate it).
             return;
         }
         if (waylandCompositor != null)

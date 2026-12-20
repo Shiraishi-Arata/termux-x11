@@ -5,7 +5,6 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Build;
 import android.os.Handler;
-import android.os.IBinder;
 import android.os.Looper;
 import android.os.RemoteException;
 import android.util.Log;
@@ -72,11 +71,6 @@ public final class RemoteWaylandSession implements WaylandDisplay {
         } catch (RemoteException e) {
             Log.w(TAG, "Unable to register listener", e);
         }
-    }
-
-    /** Whether this display is already attached to the given host binder. */
-    public boolean isConnectedTo(IBinder binder) {
-        return session.asBinder() == binder;
     }
 
     @Override
