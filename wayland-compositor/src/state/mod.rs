@@ -199,7 +199,8 @@ impl WaylandState {
         config: CompositorConfig,
         callbacks: Arc<dyn HostCallbacks>,
     ) -> Result<Self, String> {
-        let compositor_state = CompositorState::new::<Self>(&display_handle);
+        // v6: nested compositors (Hyprland/Aquamarine) bind wl_compositor 6.
+        let compositor_state = CompositorState::new_v6::<Self>(&display_handle);
         let shm_state = ShmState::new::<Self>(
             &display_handle,
             [
