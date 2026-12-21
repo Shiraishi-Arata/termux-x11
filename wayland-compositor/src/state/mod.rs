@@ -12,6 +12,8 @@ use std::os::fd::FromRawFd;
 use std::sync::Arc;
 use std::time::Instant;
 
+use smithay::backend::allocator::Fourcc;
+use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::desktop::{PopupManager, Window};
 use smithay::input::Seat;
 use smithay::input::SeatState;
@@ -23,10 +25,13 @@ use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::backend::ClientData;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{IsAlive, Logical, Point, Size};
+use smithay::utils::{Format, IsAlive, Logical, Modifier, Point, Size};
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::compositor::{CompositorClientState, CompositorState};
 use smithay::wayland::cursor_shape::CursorShapeManagerState;
+use smithay::wayland::dmabuf::{
+    DmabufFeedbackBuilder, DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier,
+};
 use smithay::wayland::fractional_scale::FractionalScaleManagerState;
 use smithay::wayland::idle_inhibit::IdleInhibitManagerState;
 use smithay::wayland::output::{OutputHandler, OutputManagerState};
@@ -117,6 +122,8 @@ pub struct WaylandState {
     // Wayland protocol state (Smithay).
     pub compositor_state: CompositorState,
     pub shm_state: ShmState,
+    pub dmabuf_state: DmabufState,
+    pub dmabuf_global: DmabufGlobal,
     pub xdg_shell_state: XdgShellState,
     pub xdg_decoration_state: XdgDecorationState,
     pub output_manager_state: OutputManagerState,
@@ -201,6 +208,28 @@ impl WaylandState {
             ],
         );
         let xdg_shell_state = XdgShellState::new::<Self>(&display_handle);
+        // A software renderer can only read linear buffers, so advertise
+        // exactly those. Nested compositors (Hyprland via Aquamarine) refuse
+        // to start without this global.
+        let dmabuf_formats = [
+            Format {
+                code: Fourcc::Argb8888,
+                modifier: Modifier::Linear,
+            },
+            Format {
+                code: Fourcc::Xrgb8888,
+                modifier: Modifier::Linear,
+            },
+        ];
+        let main_device = std::fs::metadata("/dev/dri/renderD128")
+            .map(|meta| std::os::unix::fs::MetadataExt::rdev(&meta))
+            .unwrap_or(0);
+        let default_feedback = DmabufFeedbackBuilder::new(main_device, dmabuf_formats)
+            .build()
+            .map_err(|error| format!("could not build dmabuf feedback: {error}"))?;
+        let mut dmabuf_state = DmabufState::new();
+        let dmabuf_global = dmabuf_state
+            .create_global_with_default_feedback::<Self>(&display_handle, &default_feedback);
         let xdg_decoration_state = XdgDecorationState::new::<Self>(&display_handle);
         let output_manager_state = OutputManagerState::new_with_xdg_output::<Self>(&display_handle);
         let data_device_state = DataDeviceState::new::<Self>(&display_handle);
@@ -268,6 +297,8 @@ impl WaylandState {
             start_time: Instant::now(),
             compositor_state,
             shm_state,
+            dmabuf_state,
+            dmabuf_global,
             xdg_shell_state,
             xdg_decoration_state,
             output_manager_state,
@@ -728,6 +759,18 @@ impl BufferHandler for WaylandState {
 impl ShmHandler for WaylandState {
     fn shm_state(&self) -> &ShmState {
         &self.shm_state
+    }
+}
+
+impl DmabufHandler for WaylandState {
+    fn dmabuf_state(&mut self) -> &mut DmabufState {
+        &mut self.dmabuf_state
+    }
+
+    fn dmabuf_imported(&mut self, _global: &DmabufGlobal, _dmabuf: Dmabuf, notifier: ImportNotifier) {
+        // The software renderer reads linear dmabufs through the CPU at draw
+        // time, so every import is accepted here.
+        let _ = notifier.successful::<WaylandState>();
     }
 }
 

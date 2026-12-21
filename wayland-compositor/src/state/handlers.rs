@@ -4,6 +4,7 @@ use smithay::backend::renderer::utils::on_commit_buffer_handler;
 use smithay::delegate_compositor;
 use smithay::delegate_cursor_shape;
 use smithay::delegate_data_device;
+use smithay::delegate_dmabuf;
 use smithay::delegate_fractional_scale;
 use smithay::delegate_idle_inhibit;
 use smithay::delegate_output;
@@ -120,6 +121,7 @@ impl CompositorHandler for WaylandState {
 
 delegate_compositor!(WaylandState);
 delegate_shm!(WaylandState);
+delegate_dmabuf!(WaylandState);
 delegate_output!(WaylandState);
 delegate_data_device!(WaylandState);
 

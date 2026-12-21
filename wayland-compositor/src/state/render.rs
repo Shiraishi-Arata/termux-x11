@@ -1,8 +1,12 @@
 //! Software scene composition: windows, popups, subsurfaces and cursor into
 //! one RGBA8888 frame.
 
+use std::os::fd::AsRawFd;
 use std::time::Duration;
 
+use smithay::backend::allocator::Buffer as AllocatorBuffer;
+use smithay::backend::allocator::Fourcc;
+use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::backend::renderer::utils::with_renderer_surface_state;
 use smithay::desktop::PopupManager;
 use smithay::input::pointer::{CursorIcon, CursorImageStatus};
@@ -10,6 +14,7 @@ use smithay::reexports::wayland_server::protocol::wl_shm;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle};
 use smithay::wayland::compositor::get_children;
+use smithay::wayland::dmabuf::get_dmabuf;
 use smithay::wayland::shm::with_buffer_contents;
 
 use crate::render::frame::{Blit, Frame, ShmFormat, ShmImage, blit_shm};
@@ -84,10 +89,13 @@ impl WaylandState {
             let origin = origin + view.offset.to_f64();
             let dst_size = view.dst.to_f64();
             if dst_size.w > 0.0 && dst_size.h > 0.0 {
-                let _ = with_buffer_contents(&buffer, |ptr, len, data| {
-                    let Some(copied) = copy_shm_pixels(ptr, len, data) else {
-                        return;
-                    };
+                let copied = if let Ok(dmabuf) = get_dmabuf(&buffer) {
+                    copy_dmabuf_pixels(dmabuf)
+                } else {
+                    with_buffer_contents(&buffer, |ptr, len, data| copy_shm_pixels(ptr, len, data))
+                        .unwrap_or(None)
+                };
+                if let Some(copied) = copied {
                     let image = ShmImage {
                         data: &copied.pixels,
                         width: copied.width,
@@ -105,7 +113,7 @@ impl WaylandState {
                         has_alpha: copied.format.has_alpha(),
                     };
                     blit_shm(frame, &image, &blit);
-                });
+                }
             }
         }
 
@@ -134,13 +142,72 @@ struct CopiedShm {
     format: ShmFormat,
 }
 
+/// `struct dma_buf_sync` ioctl: brackets a CPU access window.
+const DMA_BUF_IOCTL_SYNC: u64 = 0x40086401;
+const DMA_BUF_SYNC_READ: u64 = 1;
+const DMA_BUF_SYNC_START: u64 = 0;
+const DMA_BUF_SYNC_END: u64 = 4;
+
+/// Copies a linear dmabuf into owned memory.
+///
+/// The global only advertises linear modifiers, so plane 0 can be mapped
+/// directly. Tiled buffers are rejected instead of being read wrong.
+fn copy_dmabuf_pixels(dmabuf: &Dmabuf) -> Option<CopiedShm> {
+    if dmabuf.has_modifier() {
+        return None;
+    }
+    let size = AllocatorBuffer::size(dmabuf);
+    if size.w <= 0 || size.h <= 0 {
+        return None;
+    }
+    let format = match dmabuf.format().code {
+        Fourcc::Argb8888 => ShmFormat::Argb8888,
+        Fourcc::Xrgb8888 => ShmFormat::Xrgb8888,
+        _ => return None,
+    };
+    let fd = dmabuf.handles().next()?;
+    let offset = dmabuf.offsets().next()? as usize;
+    let stride = dmabuf.strides().next()? as usize;
+    let bytes = stride.checked_mul(size.h as usize)?;
+    let map_len = offset.checked_add(bytes)?;
+    // SAFETY: the fd is borrowed from the dmabuf for the whole call, the
+    // mapping covers the region that is copied, and the destination is an
+    // owned allocation of exactly `bytes` bytes.
+    unsafe {
+        let map = libc::mmap(
+            std::ptr::null_mut(),
+            map_len,
+            libc::PROT_READ,
+            libc::MAP_SHARED,
+            fd.as_raw_fd(),
+            0,
+        );
+        if map == libc::MAP_FAILED {
+            return None;
+        }
+        let mut sync = DMA_BUF_SYNC_READ | DMA_BUF_SYNC_START;
+        libc::ioctl(fd.as_raw_fd(), DMA_BUF_IOCTL_SYNC as _, &mut sync);
+        let mut pixels = vec![0u8; bytes];
+        std::ptr::copy_nonoverlapping((map as *const u8).add(offset), pixels.as_mut_ptr(), bytes);
+        sync = DMA_BUF_SYNC_READ | DMA_BUF_SYNC_END;
+        libc::ioctl(fd.as_raw_fd(), DMA_BUF_IOCTL_SYNC as _, &mut sync);
+        libc::munmap(map, map_len);
+        Some(CopiedShm {
+            pixels,
+            width: size.w as u32,
+            height: size.h as u32,
+            stride,
+            format,
+        })
+    }
+}
+
 /// Copies a shared-memory buffer into owned memory.
 ///
 /// The client may mutate the mapping concurrently, so this uses a raw pointer
 /// copy instead of creating a slice reference that would assume exclusive
 /// access for its lifetime.
-fn copy_shm_pixels(
-    pointer: *const u8,
+fn copy_shm_pixels(    pointer: *const u8,
     length: usize,
     data: smithay::wayland::shm::BufferData,
 ) -> Option<CopiedShm> {
