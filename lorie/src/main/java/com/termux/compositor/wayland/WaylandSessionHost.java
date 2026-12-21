@@ -314,10 +314,7 @@ public final class WaylandSessionHost extends IWaylandSession.Stub {
     @Override
     public void setListener(IWaylandSessionListener newListener) {
         if (linkedListener != null) {
-            try {
-                linkedListener.unlinkToDeath(listenerDeath, 0);
-            } catch (RemoteException ignored) {
-            }
+            linkedListener.unlinkToDeath(listenerDeath, 0);
             linkedListener = null;
             listenerDeath = null;
         }
