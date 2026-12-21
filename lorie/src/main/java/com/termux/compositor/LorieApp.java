@@ -43,10 +43,15 @@ public class LorieApp extends Application {
     public final Map<String, IBinder> pendingWaylandConnections = new HashMap<>();
     private IBinder lastWaylandBinder;
 
+    /** Binder of the running Wayland host, or null when none is alive. */
+    public IBinder getLiveWaylandSession() {
+        IBinder binder = lastWaylandBinder;
+        return binder != null && binder.isBinderAlive() ? binder : null;
+    }
+
     /** True while a Wayland session host is alive, even without a display. */
     public boolean hasLiveWaylandSession() {
-        IBinder binder = lastWaylandBinder;
-        return binder != null && binder.isBinderAlive();
+        return getLiveWaylandSession() != null;
     }
 
     Set<String> getPendingConnectionTags() {

@@ -351,6 +351,15 @@ public final class WaylandSessionHost extends IWaylandSession.Stub {
                 linkedListener = null;
                 listenerDeath = null;
             }
+            // The compositor may have become ready before this display
+            // attached (the host is long-lived). Replay the ready callback so
+            // the new display learns it is connected.
+            String path;
+            synchronized (this) {
+                path = socketPath;
+            }
+            if (path != null)
+                post(l -> l.onReady(path));
         }
     }
 

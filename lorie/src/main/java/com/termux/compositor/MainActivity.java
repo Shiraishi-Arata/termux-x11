@@ -1459,6 +1459,12 @@ public class MainActivity extends AppCompatActivity implements Host {
     /** Attaches to the long-lived session host if one announced itself. */
     private WaylandDisplay createWaylandDisplay() {
         IBinder pending = app.pendingWaylandConnections.remove(tag);
+        if (pending == null) {
+            // The host announced itself before this display existed, or an
+            // earlier display already consumed the pending entry: reuse the
+            // live session so reopening from the launcher continues it.
+            pending = app.getLiveWaylandSession();
+        }
         if (pending != null) {
             Log.i("MainActivity", "Wayland display: attaching to session host");
             return new RemoteWaylandSession(this, IWaylandSession.Stub.asInterface(pending));
