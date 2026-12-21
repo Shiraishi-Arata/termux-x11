@@ -166,7 +166,6 @@ pub struct WaylandState {
     pub interactive_resize: Option<InteractiveResize>,
     pub pointer_button_down: bool,
     /// Keys consumed by a compositor binding (their release must be eaten).
-    pub swallowed_keys: HashSet<u32>,
     /// First touch id when emulating a pointer.
     pub touch_pointer_id: Option<i32>,
     /// Active touch points in output coordinates.
@@ -333,7 +332,6 @@ impl WaylandState {
             interactive_move: None,
             interactive_resize: None,
             pointer_button_down: false,
-            swallowed_keys: HashSet::new(),
             touch_pointer_id: None,
             touch_points: HashMap::new(),
             touch_scroll_last: None,

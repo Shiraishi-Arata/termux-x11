@@ -282,13 +282,9 @@ impl WaylandState {
         let Some(keycode) = android_to_evdev(android_keycode) else {
             return;
         };
-        if self.is_swallowed(keycode, pressed) {
-            return;
-        }
-        if pressed && self.handle_shortcut(keycode) {
-            self.swallowed_keys.insert(keycode);
-            return;
-        }
+        // Every key goes to the focused client: a nested desktop owns its
+        // own shortcuts (SUPER+Q etc.), and the host has no window manager
+        // bindings of its own to protect.
         let serial = SERIAL_COUNTER.next_serial();
         let time = self.time_msec();
         let keyboard = self.keyboard.clone();
@@ -305,56 +301,6 @@ impl WaylandState {
             |_, _, _| FilterResult::Forward,
         );
         self.dirty = true;
-    }
-
-    fn is_swallowed(&mut self, keycode: u32, pressed: bool) -> bool {
-        if pressed {
-            false
-        } else {
-            self.swallowed_keys.remove(&keycode)
-        }
-    }
-
-    /// Compositor key bindings. Returns true when the event was consumed.
-    fn handle_shortcut(&mut self, keycode: u32) -> bool {
-        let mods = self.keyboard.modifier_state();
-        // evdev keycodes.
-        const KEY_TAB: u32 = 15;
-        const KEY_Q: u32 = 16;
-        const KEY_M: u32 = 50;
-        const KEY_F: u32 = 33;
-        const KEY_T: u32 = 20;
-        const KEY_ESC: u32 = 1;
-
-        if mods.alt && keycode == KEY_TAB {
-            self.cycle_focus(mods.shift);
-            return true;
-        }
-        if mods.alt && keycode == KEY_ESC {
-            self.cycle_focus(true);
-            return true;
-        }
-        if (mods.alt && keycode == KEY_Q) || (mods.logo && keycode == KEY_Q) {
-            self.close_focused();
-            return true;
-        }
-        if mods.logo && keycode == KEY_M {
-            self.toggle_maximize_focused();
-            return true;
-        }
-        if mods.logo && keycode == KEY_F {
-            self.toggle_fullscreen_focused();
-            return true;
-        }
-        if mods.logo && keycode == KEY_T {
-            let mode = self.toggle_touch_mode();
-            self.callbacks.status(match mode {
-                crate::config::TouchMode::Direct => "touch mode: direct",
-                crate::config::TouchMode::Pointer => "touch mode: pointer",
-            });
-            return true;
-        }
-        false
     }
 
     fn touch(&mut self, slot: i32, position: Point<f64, Logical>, phase: TouchPhase) {
