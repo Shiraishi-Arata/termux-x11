@@ -50,6 +50,7 @@ public final class WaylandSessionHost extends IWaylandSession.Stub {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Callbacks callbacks = new Callbacks();
+    private final Object creationLock = new Object();
 
     private long handle;
     private IWaylandSessionListener listener;
@@ -129,20 +130,36 @@ public final class WaylandSessionHost extends IWaylandSession.Stub {
     @Override
     public void configure(String cacheDir, boolean clipboardEnabled) {
         this.clipboardEnabled = clipboardEnabled;
+        long h;
         synchronized (this) {
             runtimeDir = cacheDir;
             socketPath = new File(new File(cacheDir, RUNTIME_SUBDIR), SOCKET_NAME).getAbsolutePath();
-            if (handle == 0) {
-                try {
-                    handle = NativeCompositor.nativeCreate(callbacks, cacheDir, SOCKET_NAME,
-                            "android", 1.0, "pointer", "us", "pc105");
-                } catch (RuntimeException e) {
-                    Log.e(TAG, "Unable to start the compositor", e);
-                    handle = 0;
+            h = handle;
+        }
+        if (h == 0) {
+            // Never create while holding the monitor: the compositor thread
+            // reports readiness through onWaylandReady(), which needs it.
+            synchronized (creationLock) {
+                synchronized (this) {
+                    h = handle;
                 }
-                if (handle == 0) {
-                    failed = true;
-                    post(l -> l.onFailed("Unable to start the Wayland compositor"));
+                if (h == 0) {
+                    long created = 0;
+                    try {
+                        created = NativeCompositor.nativeCreate(callbacks, cacheDir, SOCKET_NAME,
+                                "android", 1.0, "pointer", "us", "pc105");
+                    } catch (RuntimeException e) {
+                        Log.e(TAG, "Unable to start the compositor", e);
+                    }
+                    synchronized (this) {
+                        if (handle == 0)
+                            handle = created;
+                        h = handle;
+                    }
+                    if (h == 0) {
+                        failed = true;
+                        post(l -> l.onFailed("Unable to start the Wayland compositor"));
+                    }
                 }
             }
         }
