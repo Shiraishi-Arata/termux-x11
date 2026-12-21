@@ -12,7 +12,7 @@ use std::os::fd::FromRawFd;
 use std::sync::Arc;
 use std::time::Instant;
 
-use smithay::backend::allocator::Fourcc;
+use smithay::backend::allocator::{Format, Fourcc, Modifier};
 use smithay::backend::allocator::dmabuf::Dmabuf;
 use smithay::desktop::{PopupManager, Window};
 use smithay::input::Seat;
@@ -25,7 +25,7 @@ use smithay::reexports::wayland_server::DisplayHandle;
 use smithay::reexports::wayland_server::Resource;
 use smithay::reexports::wayland_server::backend::ClientData;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::utils::{Format, IsAlive, Logical, Modifier, Point, Size};
+use smithay::utils::{IsAlive, Logical, Point, Size};
 use smithay::wayland::buffer::BufferHandler;
 use smithay::wayland::compositor::{CompositorClientState, CompositorState};
 use smithay::wayland::cursor_shape::CursorShapeManagerState;
