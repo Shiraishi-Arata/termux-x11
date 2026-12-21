@@ -89,13 +89,25 @@ impl WaylandState {
             let origin = origin + view.offset.to_f64();
             let dst_size = view.dst.to_f64();
             if dst_size.w > 0.0 && dst_size.h > 0.0 {
-                let copied = if let Ok(dmabuf) = get_dmabuf(&buffer) {
-                    copy_dmabuf_pixels(dmabuf)
-                } else {
+                if let Ok(dmabuf) = get_dmabuf(&buffer) {
+                    // Blit straight from the mapped dmabuf: no intermediate copy.
+                    let has_alpha = matches!(dmabuf.format().code, Fourcc::Argb8888);
+                    with_dmabuf_image(dmabuf, |image| {
+                        let blit = Blit {
+                            dst_origin: origin,
+                            dst_size,
+                            src: view.src,
+                            surface_size: logical_size,
+                            buffer_scale,
+                            transform,
+                            has_alpha,
+                        };
+                        blit_shm(frame, &image, &blit)
+                    });
+                } else if let Some(copied) =
                     with_buffer_contents(&buffer, |ptr, len, data| copy_shm_pixels(ptr, len, data))
                         .unwrap_or(None)
-                };
-                if let Some(copied) = copied {
+                {
                     let image = ShmImage {
                         data: &copied.pixels,
                         width: copied.width,
@@ -148,11 +160,12 @@ const DMA_BUF_SYNC_READ: u64 = 1;
 const DMA_BUF_SYNC_START: u64 = 0;
 const DMA_BUF_SYNC_END: u64 = 4;
 
-/// Copies a linear dmabuf into owned memory.
+/// Runs `f` on a linear dmabuf mapped into this process.
 ///
 /// The global only advertises linear modifiers, so plane 0 can be mapped
-/// directly. Tiled buffers are rejected instead of being read wrong.
-fn copy_dmabuf_pixels(dmabuf: &Dmabuf) -> Option<CopiedShm> {
+/// directly. Tiled buffers are rejected instead of being read wrong. The
+/// mapping (and its CPU access window) only lives for the call.
+fn with_dmabuf_image<R>(dmabuf: &Dmabuf, f: impl FnOnce(ShmImage<'_>) -> R) -> Option<R> {
     if dmabuf.has_modifier() {
         return None;
     }
@@ -171,8 +184,8 @@ fn copy_dmabuf_pixels(dmabuf: &Dmabuf) -> Option<CopiedShm> {
     let bytes = stride.checked_mul(size.h as usize)?;
     let map_len = offset.checked_add(bytes)?;
     // SAFETY: the fd is borrowed from the dmabuf for the whole call, the
-    // mapping covers the region that is copied, and the destination is an
-    // owned allocation of exactly `bytes` bytes.
+    // mapping covers the region described by the image, and the image never
+    // escapes `f`.
     unsafe {
         let map = libc::mmap(
             std::ptr::null_mut(),
@@ -187,18 +200,19 @@ fn copy_dmabuf_pixels(dmabuf: &Dmabuf) -> Option<CopiedShm> {
         }
         let mut sync = DMA_BUF_SYNC_READ | DMA_BUF_SYNC_START;
         libc::ioctl(fd.as_raw_fd(), DMA_BUF_IOCTL_SYNC as _, &mut sync);
-        let mut pixels = vec![0u8; bytes];
-        std::ptr::copy_nonoverlapping((map as *const u8).add(offset), pixels.as_mut_ptr(), bytes);
-        sync = DMA_BUF_SYNC_READ | DMA_BUF_SYNC_END;
-        libc::ioctl(fd.as_raw_fd(), DMA_BUF_IOCTL_SYNC as _, &mut sync);
-        libc::munmap(map, map_len);
-        Some(CopiedShm {
-            pixels,
+        let data = std::slice::from_raw_parts((map as *const u8).add(offset), bytes);
+        let image = ShmImage {
+            data,
             width: size.w as u32,
             height: size.h as u32,
             stride,
             format,
-        })
+        };
+        let result = f(image);
+        sync = DMA_BUF_SYNC_READ | DMA_BUF_SYNC_END;
+        libc::ioctl(fd.as_raw_fd(), DMA_BUF_IOCTL_SYNC as _, &mut sync);
+        libc::munmap(map, map_len);
+        Some(result)
     }
 }
 

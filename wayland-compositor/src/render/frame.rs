@@ -168,6 +168,39 @@ pub fn blit_shm(frame: &mut Frame, image: &ShmImage<'_>, blit: &Blit) -> usize {
     let bilinear = (blit.dst_size.w / blit.src.size.w - 1.0).abs() > 0.01
         || (blit.dst_size.h / blit.src.size.h - 1.0).abs() > 0.01;
 
+    // Fast path: with the normal transform the mapped buffer coordinate of a
+    // column depends only on x (and of a row only on y), so the f64 transform
+    // math runs once per column/row instead of once per pixel.
+    if blit.transform == Transform::Normal {
+        let mut columns: Vec<(i32, f32)> = Vec::with_capacity(dst.size.w as usize);
+        for x in dst.loc.x..dst.loc.x + dst.size.w {
+            let u = (x as f64 + 0.5 - blit.dst_origin.x) / blit.dst_size.w;
+            let logical_x = blit.src.loc.x + u * blit.src.size.w;
+            let mapped_x = Point::from((logical_x, 0.0))
+                .to_buffer(scale, blit.transform, &surface_size)
+                .x;
+            let base = mapped_x.floor();
+            columns.push((base as i32, (mapped_x - base) as f32));
+        }
+        let mut touched = 0;
+        for y in dst.loc.y..dst.loc.y + dst.size.h {
+            let v = (y as f64 + 0.5 - blit.dst_origin.y) / blit.dst_size.h;
+            let logical_y = blit.src.loc.y + v * blit.src.size.h;
+            let mapped_y = Point::from((0.0, logical_y))
+                .to_buffer(scale, blit.transform, &surface_size)
+                .y;
+            let base = mapped_y.floor();
+            let y0 = base as i32;
+            let fy = (mapped_y - base) as f32;
+            touched += if bilinear {
+                blit_row_bilinear(frame, image, dst.loc.x, y, &columns, y0, fy, blit.has_alpha)
+            } else {
+                blit_row_nearest(frame, image, dst.loc.x, y, &columns, y0, blit.has_alpha)
+            };
+        }
+        return touched;
+    }
+
     let mut touched = 0;
     for y in dst.loc.y..dst.loc.y + dst.size.h {
         for x in dst.loc.x..dst.loc.x + dst.size.w {
@@ -195,6 +228,74 @@ pub fn blit_shm(frame: &mut Frame, image: &ShmImage<'_>, blit: &Blit) -> usize {
             blend_pixel(frame, x, y, color);
             touched += 1;
         }
+    }
+    touched
+}
+
+/// Blits one destination row with nearest sampling.
+fn blit_row_nearest(
+    frame: &mut Frame,
+    image: &ShmImage<'_>,
+    x0: i32,
+    y: i32,
+    columns: &[(i32, f32)],
+    sy: i32,
+    has_alpha: bool,
+) -> usize {
+    if sy < 0 || sy >= image.height as i32 {
+        return 0;
+    }
+    let row = &image.data[sy as usize * image.stride..];
+    let mut touched = 0;
+    for (i, &(sx, _)) in columns.iter().enumerate() {
+        if sx < 0 || sx >= image.width as i32 {
+            continue;
+        }
+        let off = sx as usize * 4;
+        let Some(pixel) = row.get(off..off + 4) else {
+            continue;
+        };
+        let alpha = if has_alpha { pixel[3] } else { 255 };
+        blend_pixel(frame, x0 + i as i32, y, [pixel[2], pixel[1], pixel[0], alpha]);
+        touched += 1;
+    }
+    touched
+}
+
+/// Blits one destination row with bilinear sampling.
+fn blit_row_bilinear(
+    frame: &mut Frame,
+    image: &ShmImage<'_>,
+    x0: i32,
+    y: i32,
+    columns: &[(i32, f32)],
+    y0: i32,
+    fy: f32,
+    has_alpha: bool,
+) -> usize {
+    let mut touched = 0;
+    for (i, &(sx, fx)) in columns.iter().enumerate() {
+        let Some(p00) = pixel_at(image, sx, y0) else {
+            continue;
+        };
+        let p10 = pixel_at(image, sx + 1, y0).unwrap_or(p00);
+        let p01 = pixel_at(image, sx, y0 + 1).unwrap_or(p00);
+        let p11 = pixel_at(image, sx + 1, y0 + 1).unwrap_or(p00);
+
+        let mut out = [0u8; 4];
+        for channel in 0..4 {
+            let top = p00[channel] as f32 * (1.0 - fx) + p10[channel] as f32 * fx;
+            let bottom = p01[channel] as f32 * (1.0 - fx) + p11[channel] as f32 * fx;
+            let value = top * (1.0 - fy) + bottom * fy;
+            out[channel] = value.round().clamp(0.0, 255.0) as u8;
+        }
+        let color = if has_alpha {
+            out
+        } else {
+            [out[0], out[1], out[2], 0xFF]
+        };
+        blend_pixel(frame, x0 + i as i32, y, color);
+        touched += 1;
     }
     touched
 }
