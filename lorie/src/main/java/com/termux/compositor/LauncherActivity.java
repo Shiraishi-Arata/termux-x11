@@ -21,7 +21,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import com.termux.compositor.wayland.WaylandCompositor;
 
 /** Display manager shown by the app icon. Display activities open only on request. */
 public final class LauncherActivity extends AppCompatActivity {
@@ -86,9 +85,6 @@ public final class LauncherActivity extends AppCompatActivity {
                 displays.add(new DisplayEntry(display.isNativeWayland(), display.getTag(), display));
             representedTags.add(display.getTag());
         }
-        if (WaylandCompositor.hasActiveSession() && representedTags.add("native-wayland"))
-            displays.add(new DisplayEntry(true, "native-wayland", null));
-
         LorieApp app = (LorieApp) getApplication();
         for (String tag : app.getPendingWaylandConnectionTags()) {
             String displayTag = tag == null ? "" : tag;

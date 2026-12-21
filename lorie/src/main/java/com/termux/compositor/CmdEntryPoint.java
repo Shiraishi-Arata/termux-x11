@@ -44,7 +44,7 @@ public class CmdEntryPoint extends ICmdEntryInterface.Stub {
      */
     public static void main(String[] args) {
         boolean wayland = WaylandEntryPoint.isWaylandMode(args);
-        initEntryPoint(wayland ? "libwldroid-compositor.so" : "libXlorie.so");
+        initEntryPoint(wayland ? "libtermux_wayland.so" : "libXlorie.so");
         android.util.Log.i("CmdEntryPoint", "commit " + BuildConfig.COMMIT + (wayland ? " wayland" : " x11"));
         handler.post(() -> {
             if (wayland)

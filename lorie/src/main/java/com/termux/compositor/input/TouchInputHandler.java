@@ -42,7 +42,6 @@ import com.termux.compositor.x11.LorieView;
 import com.termux.compositor.MainActivity;
 import com.termux.compositor.Prefs;
 import com.termux.compositor.utils.SamsungDexUtils;
-import com.termux.compositor.wayland.WaylandCompositor;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -437,9 +436,6 @@ public class TouchInputHandler {
         if (!hasPointerCapture(view))
             return;
         view.releasePointerCapture();
-        InputStub input = mActivity.getInputStub();
-        if (input instanceof WaylandCompositor)
-            ((WaylandCompositor) input).centerPointer();
     }
 
     public void setCapturingEnabled(boolean enabled) {

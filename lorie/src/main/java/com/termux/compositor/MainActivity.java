@@ -74,13 +74,13 @@ import com.termux.compositor.customcontrols.compat.MainActivity.Host;
 import com.termux.compositor.extrakeys.ExtraKeysInfo;
 import com.termux.compositor.input.InputEventSender;
 import com.termux.compositor.input.InputStub;
+import com.termux.compositor.input.NullInputStub;
 import com.termux.compositor.input.TouchInputHandler;
 import com.termux.compositor.utils.ImeHeightProvider;
 import com.termux.compositor.utils.KeyInterceptor;
 import com.termux.compositor.utils.TermuxX11ExtraKeys;
 import com.termux.compositor.utils.X11ToolbarViewPager;
 import com.termux.compositor.wayland.RemoteWaylandSession;
-import com.termux.compositor.wayland.WaylandCompositor;
 import com.termux.compositor.wayland.WaylandDisplay;
 import com.termux.compositor.x11.LorieView;
 
@@ -343,7 +343,7 @@ public class MainActivity extends AppCompatActivity implements Host {
 
         if (isNativeWayland())
             waylandCompositor = createWaylandDisplay();
-        InputStub inputStub = isNativeWayland() ? waylandCompositor : lorieView;
+        InputStub inputStub = getInputStub();
         mInputHandler = new TouchInputHandler(this, new InputEventSender(this, inputStub));
         mLorieKeyListener = (v, k, e) -> {
             InputDevice dev = e.getDevice();
@@ -756,7 +756,8 @@ public class MainActivity extends AppCompatActivity implements Host {
                 width = view.getMeasuredWidth();
                 height = view.getMeasuredHeight();
             }
-            waylandCompositor.onSurfaceChanged(surface, width, height);
+            if (waylandCompositor != null)
+                waylandCompositor.onSurfaceChanged(surface, width, height);
             return;
         }
 
@@ -794,9 +795,10 @@ public class MainActivity extends AppCompatActivity implements Host {
 
     boolean tryConnect() {
         if (isNativeWayland() && !getLorieView().connected()) {
-            if (!waylandCompositor.hasFailed())
+            boolean failed = waylandCompositor != null && waylandCompositor.hasFailed();
+            if (!failed)
                 scheduleConnect();
-            return !waylandCompositor.hasFailed();
+            return !failed;
         }
 
         if (getLorieView().connected()) {
@@ -1439,7 +1441,9 @@ public class MainActivity extends AppCompatActivity implements Host {
     }
 
     public InputStub getInputStub() {
-        return isNativeWayland() ? waylandCompositor : getLorieView();
+        if (!isNativeWayland())
+            return getLorieView();
+        return waylandCompositor != null ? waylandCompositor : NullInputStub.INSTANCE;
     }
 
     public void onNativeWaylandReady() {
@@ -1450,17 +1454,15 @@ public class MainActivity extends AppCompatActivity implements Host {
         getLorieView().reloadPreferences(prefs);
     }
 
-    /** Attaches to the long-lived session host if one announced itself, else runs locally. */
+    /** Attaches to the long-lived session host if one announced itself. */
     private WaylandDisplay createWaylandDisplay() {
         IBinder pending = app.pendingWaylandConnections.remove(tag);
         if (pending != null) {
             Log.i("MainActivity", "Wayland display: attaching to session host");
             return new RemoteWaylandSession(this, IWaylandSession.Stub.asInterface(pending));
         }
-        Log.i("MainActivity", "Wayland display: no host announced yet, deferring local start");
-        WaylandCompositor local = new WaylandCompositor(this);
-        local.deferStart(1500);
-        return local;
+        Log.i("MainActivity", "Wayland display: no host announced yet");
+        return null;
     }
 
     /** Called when a Wayland session host announces itself over ACTION_START. */

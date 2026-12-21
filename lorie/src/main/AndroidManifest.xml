@@ -3,9 +3,6 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:installLocation="internalOnly">
 
-    <!-- The compositor also runs on API 24-28 through its ANativeWindow CPU-present path. -->
-    <uses-sdk tools:overrideLibrary="nu.shel.wldroid.compositor" />
-
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />

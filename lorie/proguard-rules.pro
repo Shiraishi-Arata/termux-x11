@@ -9,7 +9,8 @@
 -keepclassmembers enum com.termux.compositor.customcontrols.ControlDrawerData$Orientation { *; }
 
 # Keep classes/members referenced from JNI (FindClass/GetMethodID/RegisterNatives) + main entrypoint
--keep class nu.shel.wldroid.compositor.CompositorServer { *; }
+-keep class com.termux.compositor.wayland.NativeCompositor { native <methods>; }
+-keep class com.termux.compositor.wayland.WaylandSessionHost$Callbacks { public *; }
 
 -keep class com.termux.compositor.x11.LorieView {
     native <methods>;
