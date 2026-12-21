@@ -601,6 +601,8 @@ public class TouchInputHandler {
     }
 
     private void moveCursorByOffset(float deltaX, float deltaY) {
+        android.util.Log.d("InputDbg", "moveCursorByOffset " + deltaX + "," + deltaY
+                + " strategy=" + mInputStrategy.getClass().getSimpleName());
         if (mInputStrategy instanceof InputStrategyInterface.TrackpadInputStrategy)
             mInjector.sendCursorMove(-deltaX, -deltaY, true);
         else if (mInputStrategy instanceof InputStrategyInterface.SimulatedTouchInputStrategy) {
@@ -675,6 +677,9 @@ public class TouchInputHandler {
         @Override
         public boolean onScroll(MotionEvent e1, MotionEvent e2, float distanceX, float distanceY) {
             int pointerCount = e2.getPointerCount();
+            android.util.Log.d("InputDbg", "onScroll pointers=" + pointerCount + " dx=" + distanceX
+                    + " dy=" + distanceY + " strategy=" + mInputStrategy.getClass().getSimpleName()
+                    + " suppress=" + mSuppressCursorMovement);
 
             // For captured touchpad pointer:
             // Automatic (for touchpad) mode is needed because touchpads ignore screen orientation and report physical X and Y

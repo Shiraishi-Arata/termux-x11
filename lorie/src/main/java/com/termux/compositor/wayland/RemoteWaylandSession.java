@@ -184,6 +184,8 @@ public final class RemoteWaylandSession implements WaylandDisplay {
 
     @Override
     public void sendMouseEvent(float x, float y, int whichButton, boolean buttonDown, boolean relative) {
+        android.util.Log.d("InputDbg", "session sendMouseEvent " + x + "," + y + " btn=" + whichButton
+                + " down=" + buttonDown + " rel=" + relative);
         try {
             session.sendMouseEvent(x, y, whichButton, buttonDown, relative);
         } catch (RemoteException ignored) {

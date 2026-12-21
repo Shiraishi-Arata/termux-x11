@@ -212,6 +212,8 @@ public final class WaylandSessionHost extends IWaylandSession.Stub {
 
     @Override
     public void sendMouseEvent(float x, float y, int whichButton, boolean buttonDown, boolean relative) {
+        Log.d("InputDbg", "host sendMouseEvent " + x + "," + y + " btn=" + whichButton
+                + " down=" + buttonDown + " rel=" + relative);
         if (whichButton == InputStub.BUTTON_SCROLL) {
             sendMouseWheelEvent(x, y);
             return;
