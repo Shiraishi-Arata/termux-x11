@@ -439,6 +439,8 @@ public class MainActivity extends AppCompatActivity implements Host {
         if (waylandCompositor != null) {
             waylandCompositor.close();
             waylandCompositor = null;
+            if (mInputHandler != null)
+                mInputHandler.setInjector(NullInputStub.INSTANCE);
         }
         if (mInputHandler != null)
             mInputHandler.onDestroy();
@@ -1481,6 +1483,8 @@ public class MainActivity extends AppCompatActivity implements Host {
         if (waylandCompositor != null)
             waylandCompositor.close();
         waylandCompositor = new RemoteWaylandSession(this, IWaylandSession.Stub.asInterface(binder));
+        if (mInputHandler != null)
+            mInputHandler.setInjector(waylandCompositor);
         sendValidSurface();
     }
 
