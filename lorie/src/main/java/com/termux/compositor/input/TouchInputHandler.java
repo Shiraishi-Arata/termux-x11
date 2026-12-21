@@ -256,6 +256,11 @@ public class TouchInputHandler {
         this(activity, null, injector, false);
     }
 
+    /** Replaces the input sink when the Wayland session attaches later. */
+    public void setInjector(InputStub injector) {
+        mInjector.setInjector(injector);
+    }
+
     public void onDestroy() {
         ((InputManager) mActivity.getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(mInputDeviceListener);
         if (mTouchpadHandler != null)

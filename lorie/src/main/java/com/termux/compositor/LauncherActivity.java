@@ -90,6 +90,8 @@ public final class LauncherActivity extends AppCompatActivity {
             displays.add(new DisplayEntry(true, "native-wayland", null));
 
         LorieApp app = (LorieApp) getApplication();
+        if (app.hasLiveWaylandSession() && representedTags.add("native-wayland"))
+            displays.add(new DisplayEntry(true, "native-wayland", null));
         for (String tag : app.getPendingWaylandConnectionTags()) {
             String displayTag = tag == null ? "" : tag;
             if (representedTags.add(displayTag))
