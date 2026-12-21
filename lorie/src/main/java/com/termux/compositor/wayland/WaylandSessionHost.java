@@ -55,6 +55,7 @@ public final class WaylandSessionHost extends IWaylandSession.Stub {
     private IWaylandSessionListener listener;
     private IBinder linkedListener;
     private IBinder.DeathRecipient listenerDeath;
+    private Surface currentSurface;
     private boolean failed;
     private boolean clipboardEnabled;
     private String runtimeDir;
@@ -153,6 +154,7 @@ public final class WaylandSessionHost extends IWaylandSession.Stub {
         long h;
         synchronized (this) {
             h = handle;
+            currentSurface = surface;
             if (surface != null) {
                 outputWidth = Math.max(1, width);
                 outputHeight = Math.max(1, height);
@@ -168,6 +170,15 @@ public final class WaylandSessionHost extends IWaylandSession.Stub {
             Log.w(TAG, "Unable to attach the display surface");
         }
         writeStatus();
+    }
+
+    /** True while the attached display Surface is still valid. */
+    public boolean hasLiveSurface() {
+        Surface surface;
+        synchronized (this) {
+            surface = currentSurface;
+        }
+        return surface != null && surface.isValid();
     }
 
     @Override
