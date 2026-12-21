@@ -79,6 +79,53 @@ androidComponents {
 
 tasks.matching { it.name == 'assembleDebug' }.configureEach { dependsOn ':shell-loader:buildCompanionPackage' }
 
+// Build the Smithay Wayland compositor (Rust) into the APK. It is the
+// replacement for wldroid's Wayland session host. The NDK clang is wired in
+// through cargo's per-target environment so no extra host tool is required.
+def compositorDir = rootProject.file('wayland-compositor')
+def jniLibsDir = file('src/main/jniLibs')
+
+def ndkHostTag = {
+    def arch = System.getProperty('os.arch')
+    if (arch == 'aarch64') return 'linux-aarch64'
+    return 'linux-x86_64'
+}
+
+def cargoAndroidBuild = tasks.register('cargoAndroidBuild', Exec) {
+    group = 'build'
+    description = 'Cross-compiles the Rust Wayland compositor for both Android ABIs'
+    workingDir compositorDir
+    inputs.dir new File(compositorDir, 'src')
+    inputs.dir new File(compositorDir, 'vendor')
+    inputs.file new File(compositorDir, 'build.rs')
+    inputs.file new File(compositorDir, 'Cargo.toml')
+    inputs.file new File(compositorDir, 'Cargo.lock')
+    inputs.file new File(compositorDir, 'rust-toolchain.toml')
+    outputs.dir new File(compositorDir, 'target')
+    doFirst {
+        def ndkDir = System.getenv('ANDROID_NDK_HOME') ?: android.ndkDirectory.absolutePath
+        def bin = "${ndkDir}/toolchains/llvm/prebuilt/${ndkHostTag()}/bin"
+        ['aarch64', 'x86_64'].each { arch ->
+            def env = arch == 'aarch64' ? 'aarch64' : 'x86_64'
+            def triple = "${env}-linux-android"
+            environment "CARGO_TARGET_${triple.toUpperCase().replace('-', '_')}_LINKER", "${bin}/${triple}26-clang"
+            environment "CC_${triple.replace('-', '_')}", "${bin}/${triple}26-clang"
+            environment "AR_${triple.replace('-', '_')}", "${bin}/llvm-ar"
+        }
+        def cargo = System.getenv('CARGO') ?: 'cargo'
+        commandLine cargo, 'build', '--release', '--locked',
+                '--target', 'aarch64-linux-android', '--target', 'x86_64-linux-android'
+    }
+}
+
+def copyCompositorLibs = tasks.register('copyCompositorLibs', Copy) {
+    dependsOn cargoAndroidBuild
+    from("${compositorDir}/target/aarch64-linux-android/release/libtermux_wayland.so") { into 'arm64-v8a' }
+    from("${compositorDir}/target/x86_64-linux-android/release/libtermux_wayland.so") { into 'x86_64' }
+    into jniLibsDir
+}
+tasks.named('preBuild') { dependsOn copyCompositorLibs }
+
 dependencies {
     implementation project(':lorie')
 }

@@ -21,13 +21,6 @@ allprojects {
     }
 }
 
-// Build the PanVK-capable compositor with its own AGP version. A composite
-// build is not usable here because AGP 8.9 and 9.3 cannot resolve together.
-tasks.register('wldroidAar', Exec) {
-    workingDir rootProject.file('wldroid')
-    commandLine './gradlew', ':compositor:publishToMavenLocal', '-Pwldroid.skipSigning', '-PoverrideVersion=0.0.5', '--no-daemon'
-}
-
 tasks.register('clean', Delete) {
     delete rootProject.buildDir
 }

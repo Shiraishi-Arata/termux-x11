@@ -42,7 +42,6 @@ import com.termux.compositor.x11.LorieView;
 import com.termux.compositor.MainActivity;
 import com.termux.compositor.Prefs;
 import com.termux.compositor.utils.SamsungDexUtils;
-import com.termux.compositor.wayland.WaylandCompositor;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -256,6 +255,11 @@ public class TouchInputHandler {
         this(activity, null, injector, false);
     }
 
+    /** Replaces the input sink when the Wayland session attaches later. */
+    public void setInjector(InputStub injector) {
+        mInjector.setInjector(injector);
+    }
+
     public void onDestroy() {
         ((InputManager) mActivity.getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(mInputDeviceListener);
         if (mTouchpadHandler != null)
@@ -437,9 +441,6 @@ public class TouchInputHandler {
         if (!hasPointerCapture(view))
             return;
         view.releasePointerCapture();
-        InputStub input = mActivity.getInputStub();
-        if (input instanceof WaylandCompositor)
-            ((WaylandCompositor) input).centerPointer();
     }
 
     public void setCapturingEnabled(boolean enabled) {
@@ -605,6 +606,8 @@ public class TouchInputHandler {
     }
 
     private void moveCursorByOffset(float deltaX, float deltaY) {
+        android.util.Log.d("InputDbg", "moveCursorByOffset " + deltaX + "," + deltaY
+                + " strategy=" + mInputStrategy.getClass().getSimpleName());
         if (mInputStrategy instanceof InputStrategyInterface.TrackpadInputStrategy)
             mInjector.sendCursorMove(-deltaX, -deltaY, true);
         else if (mInputStrategy instanceof InputStrategyInterface.SimulatedTouchInputStrategy) {
@@ -679,6 +682,9 @@ public class TouchInputHandler {
         @Override
         public boolean onScroll(MotionEvent e1, MotionEvent e2, float distanceX, float distanceY) {
             int pointerCount = e2.getPointerCount();
+            android.util.Log.d("InputDbg", "onScroll pointers=" + pointerCount + " dx=" + distanceX
+                    + " dy=" + distanceY + " strategy=" + mInputStrategy.getClass().getSimpleName()
+                    + " suppress=" + mSuppressCursorMovement);
 
             // For captured touchpad pointer:
             // Automatic (for touchpad) mode is needed because touchpads ignore screen orientation and report physical X and Y

@@ -1,0 +1,49 @@
+[package]
+name = "termux-wayland-compositor"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Wayland compositor core for Termux:Wayland"
+license = "MIT"
+publish = false
+build = "build.rs"
+
+[lib]
+name = "termux_wayland"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Smithay supplies the Wayland protocol frontend (compositor, shm, xdg-shell,
+# seat, output, selection, viewporter, fractional-scale, cursor-shape,
+# pointer-constraints, relative-pointer, text-input, input-method,
+# virtual-keyboard, ...). We only enable the protocol/desktop state machines;
+# the Android output/input backend, event loop wiring, and window management
+# are ours.
+smithay = { version = "=0.7.1", default-features = false, features = ["wayland_frontend", "desktop"] }
+libc = "=0.2.177"
+calloop = "0.14.5"
+
+# Android-only dependencies stay target-gated so `cargo test` can run the pure
+# rendering/state tests on the host without an Android sysroot.
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "=0.15.1"
+jni = "=0.21.1"
+log = "=0.4.35"
+ndk = { version = "=0.9.0", features = ["nativewindow", "api-level-26"] }
+ndk-sys = { version = "=0.6.0", features = ["nativewindow"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+log = "=0.4.35"
+
+[dev-dependencies]
+# Pure-Rust Wayland client used by host integration tests that connect to a
+# real compositor socket over a temp runtime directory.
+wayland-client = "=0.31.14"
+wayland-protocols = { version = "=0.32.13", features = ["client", "server"] }
+tempfile = "=3.25.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"

@@ -61,6 +61,3 @@
 [submodule "app/src/main/cpp/bzip2"]
 	path = lorie/src/main/cpp/bzip2
 	url = https://gitlab.com/bzip2/bzip2.git
-[submodule "wldroid"]
-	path = wldroid
-	url = https://github.com/Shiraishi-Arata/wldroid.git
