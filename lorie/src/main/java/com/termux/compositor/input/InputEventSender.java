@@ -39,7 +39,7 @@ public final class InputEventSender {
     );
 
     private final MainActivity mActivity;
-    private final InputStub mInjector;
+    private InputStub mInjector;
     private final float[] mappedPoint = new float[2];
 
     public boolean tapToMove = false;
@@ -67,6 +67,16 @@ public final class InputEventSender {
         mInjector = injector;
         mPressedTextKeys = new TreeSet<>();
         mPressedKeys = new TreeSet<>();
+    }
+
+    /**
+     * Replaces the sink when the Wayland session attaches after the activity
+     * was created: touches must follow the new {@code RemoteWaylandSession}
+     * instead of the in-process compositor it replaces.
+     */
+    public void setInjector(InputStub injector) {
+        if (injector != null)
+            mInjector = injector;
     }
 
     private static final int[][] MODIFIER_KEYS = {
