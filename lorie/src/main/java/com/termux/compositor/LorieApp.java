@@ -41,6 +41,13 @@ public class LorieApp extends Application {
     public NotificationManager notificationManager;
     public final Map<String, IBinder> pendingConnections = new HashMap<>();
     public final Map<String, IBinder> pendingWaylandConnections = new HashMap<>();
+    private IBinder lastWaylandBinder;
+
+    /** True while a Wayland session host is alive, even without a display. */
+    public boolean hasLiveWaylandSession() {
+        IBinder binder = lastWaylandBinder;
+        return binder != null && binder.isBinderAlive();
+    }
 
     Set<String> getPendingConnectionTags() {
         return pendingConnections.keySet();
@@ -151,6 +158,7 @@ public class LorieApp extends Application {
                     break;
                 IBinder waylandBinder = bundle.getBinder(WaylandEntryPoint.WAYLAND_BINDER_KEY);
                 if (waylandBinder != null) {
+                    lastWaylandBinder = waylandBinder;
                     Log.i("LorieApp", "Wayland session announced, tag=" + tag
                             + " activity=" + activity);
                     if (activity != null && activity.isNativeWayland()
@@ -234,6 +242,8 @@ public class LorieApp extends Application {
 
     private void onWaylandConnectionDied(String tag, IBinder binder) {
         pendingWaylandConnections.remove(tag, binder);
+        if (lastWaylandBinder == binder)
+            lastWaylandBinder = null;
 
         MainActivity activity = MainActivity.getInstance(tag);
         if (activity != null)
