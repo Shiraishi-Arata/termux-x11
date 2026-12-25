@@ -288,10 +288,6 @@ public interface InputStrategyInterface {
                     mLastX = mMapped[0];
                     mLastY = mMapped[1];
                     mHasLast = true;
-                    // Re-anchor the absolute pointer under the finger before the
-                    // first relative delta, so an absolute-reading camera starts
-                    // from the touch position instead of the last/center origin.
-                    mInjector.sendCursorMoveAbsolute(mLastX, mLastY);
                     break;
 
                 case MotionEvent.ACTION_POINTER_DOWN:
@@ -347,7 +343,6 @@ public interface InputStrategyInterface {
                         mRenderData.mapScreenPoint(event.getX(index), event.getY(index), mMapped);
                         mLastX = mMapped[0];
                         mLastY = mMapped[1];
-                        mInjector.sendCursorMoveAbsolute(mLastX, mLastY);
                     } else {
                         mHasLast = false;
                     }

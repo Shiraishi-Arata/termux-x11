@@ -609,23 +609,6 @@ public final class WaylandSessionCore implements InputStub {
     }
 
     @Override
-    public void sendCursorMoveAbsolute(float x, float y) {
-        userPointerActivity = true;
-        movePointerAbsolute(x, y);
-    }
-
-    private void movePointerAbsolute(float x, float y) {
-        if (width <= 0 || height <= 0)
-            return;
-        // Re-anchor without a delta: relative-pointer clients must not see a
-        // jump just because the trackpad gesture started at a new position.
-        pointerX = Math.max(0, Math.min(x, width - 1));
-        pointerY = Math.max(0, Math.min(y, height - 1));
-        pointerInitialized = true;
-        input().sendPointerMotion(pointerX, pointerY, 0f, 0f, timestamp());
-    }
-
-    @Override
     public void sendMouseWheelEvent(float deltaX, float deltaY) {
         input().sendPointerScroll(deltaX, deltaY, timestamp());
     }

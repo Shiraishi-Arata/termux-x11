@@ -22,15 +22,6 @@ public interface InputStub {
     /** Sends a mouse event. */
     void sendMouseEvent(float x, float y, int whichButton, boolean buttonDown, boolean relative);
 
-    /**
-     * Sends an absolute pointer position without a synthetic relative delta.
-     * Used to re-anchor an absolute pointer (e.g. when a trackpad gesture
-     * starts) without making relative-pointer clients see a jump.
-     */
-    default void sendCursorMoveAbsolute(float x, float y) {
-        sendMouseEvent(x, y, BUTTON_UNDEFINED, false, false);
-    }
-
     /** Sends a mouse wheel event. */
     void sendMouseWheelEvent(float deltaX, float deltaY);
 
