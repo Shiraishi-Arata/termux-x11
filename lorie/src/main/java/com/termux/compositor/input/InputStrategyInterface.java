@@ -244,12 +244,15 @@ public interface InputStrategyInterface {
         private final InputEventSender mInjector;
         private final RenderData mRenderData;
         private final float[] mMapped = new float[2];
+        private final float[] mLastMapped = new float[2];
 
         /** Mouse-button currently held down, or BUTTON_UNDEFINED otherwise. */
         private int mHeldButton = InputStub.BUTTON_UNDEFINED;
 
-        /** Last single-finger position in surface coordinates, used to derive relative movement. */
-        private float mLastX, mLastY;
+        /** Last single-finger raw screen position. The surface point is
+         * recomputed with the current transform on every move, so a transform
+         * change mid-gesture cannot leave a stale anchor and cause a jump. */
+        private float mLastRawX, mLastRawY;
         private boolean mHasLast = false;
 
         public TrackpadInputStrategy(InputEventSender injector, RenderData renderData) {
@@ -284,16 +287,14 @@ public interface InputStrategyInterface {
             int action = event.getActionMasked();
             switch (action) {
                 case MotionEvent.ACTION_DOWN:
-                    mRenderData.mapScreenPoint(event.getX(), event.getY(), mMapped);
-                    mLastX = mMapped[0];
-                    mLastY = mMapped[1];
+                    mLastRawX = event.getX();
+                    mLastRawY = event.getY();
                     mHasLast = true;
                     break;
 
                 case MotionEvent.ACTION_POINTER_DOWN:
-                    mRenderData.mapScreenPoint(event.getX(), event.getY(), mMapped);
-                    mLastX = mMapped[0];
-                    mLastY = mMapped[1];
+                    mLastRawX = event.getX();
+                    mLastRawY = event.getY();
                     mHasLast = true;
                     break;
 
@@ -303,18 +304,18 @@ public interface InputStrategyInterface {
                         // No anchor (e.g. hover before a press) or a multi-finger
                         // gesture: the gesture detectors handle it, don't move the
                         // cursor here.
-                        mRenderData.mapScreenPoint(event.getX(), event.getY(), mMapped);
-                        mLastX = mMapped[0];
-                        mLastY = mMapped[1];
+                        mLastRawX = event.getX();
+                        mLastRawY = event.getY();
                         mHasLast = true;
                         break;
                     }
 
+                    mRenderData.mapScreenPoint(mLastRawX, mLastRawY, mLastMapped);
                     mRenderData.mapScreenPoint(event.getX(), event.getY(), mMapped);
-                    float dx = mMapped[0] - mLastX;
-                    float dy = mMapped[1] - mLastY;
-                    mLastX = mMapped[0];
-                    mLastY = mMapped[1];
+                    float dx = mMapped[0] - mLastMapped[0];
+                    float dy = mMapped[1] - mLastMapped[1];
+                    mLastRawX = event.getX();
+                    mLastRawY = event.getY();
 
                     // Match the previous GestureListener.onScroll() -> moveCursorByOffset()
                     // net direction: onScroll distances are reversed, and
@@ -340,9 +341,8 @@ public interface InputStrategyInterface {
                     // computed from the lifted pointer's position.
                     if (event.getPointerCount() > 0) {
                         int index = event.getPointerCount() - 1;
-                        mRenderData.mapScreenPoint(event.getX(index), event.getY(index), mMapped);
-                        mLastX = mMapped[0];
-                        mLastY = mMapped[1];
+                        mLastRawX = event.getX(index);
+                        mLastRawY = event.getY(index);
                     } else {
                         mHasLast = false;
                     }
