@@ -347,7 +347,8 @@ public class TouchInputHandler {
 
         if (!isDexEvent(event) && (event.getToolType(event.getActionIndex()) == MotionEvent.TOOL_TYPE_MOUSE
                 || (event.getSource() & InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE)
-                || (event.getSource() & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE)
+                || (event.getSource() & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE
+                || (event.getSource() & InputDevice.SOURCE_TOUCHPAD) == InputDevice.SOURCE_TOUCHPAD)
             return mHMListener.onTouch(view, event);
 
         if (event.getToolType(event.getActionIndex()) == MotionEvent.TOOL_TYPE_FINGER) {
@@ -419,13 +420,13 @@ public class TouchInputHandler {
 
     public void setInputMode(@InputMode int inputMode) {
         if (mTouchpadHandler == null)
-            mInputStrategy = new InputStrategyInterface.TrackpadInputStrategy(mInjector);
+            mInputStrategy = new InputStrategyInterface.TrackpadInputStrategy(mInjector, mRenderData);
         else if (inputMode == InputMode.TOUCH)
             mInputStrategy = new InputStrategyInterface.NullInputStrategy();
         else if (inputMode == InputMode.SIMULATED_TOUCH)
             mInputStrategy = new InputStrategyInterface.SimulatedTouchInputStrategy(mRenderData, mInjector, mActivity);
         else
-            mInputStrategy = new InputStrategyInterface.TrackpadInputStrategy(mInjector);
+            mInputStrategy = new InputStrategyInterface.TrackpadInputStrategy(mInjector, mRenderData);
     }
 
     private static boolean hasPointerCapture(View view) {
@@ -604,18 +605,6 @@ public class TouchInputHandler {
         return !mInjector.pauseKeyInterceptingWithEsc || keyIntercepting;
     }
 
-    private void moveCursorByOffset(float deltaX, float deltaY) {
-        if (mInputStrategy instanceof InputStrategyInterface.TrackpadInputStrategy)
-            mInjector.sendCursorMove(-deltaX, -deltaY, true);
-        else if (mInputStrategy instanceof InputStrategyInterface.SimulatedTouchInputStrategy) {
-            PointF cursorPos = mRenderData.getCursorPosition();
-            cursorPos.offset(-deltaX, -deltaY);
-            cursorPos.set(MathUtils.clamp(cursorPos.x, 0, mRenderData.screenWidth), MathUtils.clamp(cursorPos.y, 0, mRenderData.screenHeight));
-            if (mRenderData.setCursorPosition(cursorPos.x, cursorPos.y))
-                mInjector.sendCursorMove((int) cursorPos.x, (int) cursorPos.y, false);
-        }
-    }
-
     /** Moves the cursor to the specified position on the screen. */
     private void moveCursorToScreenPoint(float screenX, float screenY) {
         if (mInputStrategy instanceof InputStrategyInterface.TrackpadInputStrategy || mInputStrategy instanceof InputStrategyInterface.SimulatedTouchInputStrategy) {
@@ -723,13 +712,10 @@ public class TouchInputHandler {
             if (pointerCount != 1 || mSuppressCursorMovement)
                 return false;
 
-            if (mInputStrategy instanceof InputStrategyInterface.TrackpadInputStrategy) {
-                if (mInjector.scaleTouchpad) {
-                    distanceX *= mRenderData.scale.x;
-                    distanceY *= mRenderData.scale.y;
-                }
-                moveCursorByOffset(distanceX, distanceY);
-            }
+            // One-finger trackpad movement is handled by TrackpadInputStrategy's
+            // onMotionEvent(), so it does not depend on the gesture detector
+            // emitting onScroll. Don't move it here as well or the cursor would
+            // get two deltas per move.
             if (!(mInputStrategy instanceof InputStrategyInterface.TrackpadInputStrategy) && mIsDragging) {
                 // Ensure the cursor follows the user's finger when the user is dragging under
                 // direct input mode.
@@ -1010,12 +996,34 @@ public class TouchInputHandler {
         private int savedBS = 0;
         private int currentBS = 0;
 
+        // Last absolute positions, used to derive relative motion for devices
+        // that only report absolute axes (and to detect pointer warps/recenters).
+        private float lastScreenX, lastScreenY;
+        private float lastMappedX, lastMappedY;
+        private boolean haveLastMouse = false;
+
         boolean isMouseButtonChanged(int mask) {
             return (savedBS & mask) != (currentBS & mask);
         }
 
         boolean mouseButtonDown(int mask) {
             return ((currentBS & mask) != 0);
+        }
+
+        private void transformPointer(float[] v) {
+            int transform = capturedPointerTransformation == CapturedPointerTransformation.AUTO
+                    ? mDisplayRotation : capturedPointerTransformation;
+            float temp;
+            switch (transform) {
+                case CapturedPointerTransformation.CLOCKWISE:
+                    temp = v[0]; v[0] = -v[1]; v[1] = temp; break;
+                case CapturedPointerTransformation.COUNTER_CLOCKWISE:
+                    temp = v[0]; v[0] = v[1]; v[1] = -temp; break;
+                case CapturedPointerTransformation.UPSIDE_DOWN:
+                    v[0] = -v[0]; v[1] = -v[1]; break;
+                default:
+                    break;
+            }
         }
 
         private final int[][] buttons = {
@@ -1032,43 +1040,90 @@ public class TouchInputHandler {
                 return true;
             }
 
-            if (!hasPointerCapture(v)) {
-                mRenderData.mapScreenPoint(e.getX(), e.getY(), mappedPoint);
-                if (mRenderData.setCursorPosition(mappedPoint[0], mappedPoint[1]))
-                    mInjector.sendCursorMove(mappedPoint[0], mappedPoint[1], false);
-            } else if (e.getAction() == MotionEvent.ACTION_MOVE && e.getPointerCount() == 1) {
-                boolean axis_relative_x = e.getDevice().getMotionRange(MotionEvent.AXIS_RELATIVE_X) != null;
-                boolean mouse_relative = (e.getSource() & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE;
-                if (axis_relative_x || mouse_relative) {
-                    int axisX = axis_relative_x ? MotionEvent.AXIS_RELATIVE_X : MotionEvent.AXIS_X;
-                    int axisY = axis_relative_x ? MotionEvent.AXIS_RELATIVE_Y : MotionEvent.AXIS_Y;
-                    float x = e.getAxisValue(axisX);
-                    float y = e.getAxisValue(axisY);
-                    for (int h = 0; h < e.getHistorySize(); h++) {
-                        x += e.getHistoricalAxisValue(axisX, h);
-                        y += e.getHistoricalAxisValue(axisY, h);
+            boolean hasRelX = e.getDevice().getMotionRange(MotionEvent.AXIS_RELATIVE_X) != null;
+            boolean hasRelY = e.getDevice().getMotionRange(MotionEvent.AXIS_RELATIVE_Y) != null;
+            boolean mouseRelative = (e.getSource() & InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE;
+            boolean touchpad = (e.getSource() & InputDevice.SOURCE_TOUCHPAD) == InputDevice.SOURCE_TOUCHPAD;
+            boolean relativeInput = hasRelX || hasRelY || mouseRelative || touchpad;
+
+            if (!relativeInput && !hasPointerCapture(v)) {
+                    // Ordinary absolute pointer: send the absolute position.
+                    mRenderData.mapScreenPoint(e.getX(), e.getY(), mappedPoint);
+                    if (mRenderData.setCursorPosition(mappedPoint[0], mappedPoint[1]))
+                        mInjector.sendCursorMove(mappedPoint[0], mappedPoint[1], false);
+                    lastScreenX = e.getX();
+                    lastScreenY = e.getY();
+                    lastMappedX = mappedPoint[0];
+                    lastMappedY = mappedPoint[1];
+                    haveLastMouse = true;
+                } else if (e.getAction() == MotionEvent.ACTION_MOVE && e.getPointerCount() == 1) {
+                    if (relativeInput) {
+                        if (!haveLastMouse) {
+                            lastScreenX = e.getX();
+                            lastScreenY = e.getY();
+                            haveLastMouse = true;
+                        }
+                        float x = hasRelX ? e.getAxisValue(MotionEvent.AXIS_RELATIVE_X) : 0f;
+                        float y = hasRelY ? e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y) : 0f;
+                        for (int h = 0; h < e.getHistorySize(); h++) {
+                            if (hasRelX) x += e.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_X, h);
+                            if (hasRelY) y += e.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_Y, h);
+                        }
+                        // Devices that report only one relative axis (or none)
+                        // still need motion on the other axis; fall back to the
+                        // absolute delta for that axis.
+                        if (!hasRelX) x = e.getX() - lastScreenX;
+                        if (!hasRelY) y = e.getY() - lastScreenY;
+
+                        float[] delta = {x, y};
+                        transformPointer(delta);
+                        delta[0] *= mInjector.capturedPointerSpeedFactor;
+                        delta[1] *= mInjector.capturedPointerSpeedFactor;
+                        mInjector.sendCursorMove(delta[0], delta[1], true);
+
+                        if ((hasRelX || mouseRelative) && mTouchpadHandler != null)
+                            mTouchpadHandler.mTapDetector.onTouchEvent(e);
+
+                        lastScreenX = e.getX();
+                        lastScreenY = e.getY();
+                        mRenderData.mapScreenPoint(e.getX(), e.getY(), mappedPoint);
+                        lastMappedX = mappedPoint[0];
+                        lastMappedY = mappedPoint[1];
+                        haveLastMouse = true;
+                    } else {
+                        // Absolute device with pointer capture: Android may not
+                        // provide relative axes, so derive the delta from the
+                        // last absolute position instead of dropping the move.
+                        mRenderData.mapScreenPoint(e.getX(), e.getY(), mappedPoint);
+                        if (haveLastMouse) {
+                            float dx = mappedPoint[0] - lastMappedX;
+                            float dy = mappedPoint[1] - lastMappedY;
+                            float span = Math.max(mRenderData.screenWidth, mRenderData.screenHeight) * 4f;
+                            if (Math.abs(dx) > span || Math.abs(dy) > span) {
+                                // Pointer was warped/recentered; rebase without
+                                // injecting a huge jump.
+                                lastMappedX = mappedPoint[0];
+                                lastMappedY = mappedPoint[1];
+                                mInjector.sendCursorMove(0, 0, true);
+                            } else {
+                                float[] delta = {dx, dy};
+                                transformPointer(delta);
+                                delta[0] *= mInjector.capturedPointerSpeedFactor;
+                                delta[1] *= mInjector.capturedPointerSpeedFactor;
+                                mInjector.sendCursorMove(delta[0], delta[1], true);
+                                lastMappedX = mappedPoint[0];
+                                lastMappedY = mappedPoint[1];
+                            }
+                        } else {
+                            lastMappedX = mappedPoint[0];
+                            lastMappedY = mappedPoint[1];
+                            haveLastMouse = true;
+                            mInjector.sendCursorMove(0, 0, true);
+                        }
+                        lastScreenX = e.getX();
+                        lastScreenY = e.getY();
                     }
-                    float temp;
-
-                    switch (capturedPointerTransformation) {
-                        case CapturedPointerTransformation.CLOCKWISE:
-                            temp = x; x = -y; y = temp; break;
-                        case CapturedPointerTransformation.COUNTER_CLOCKWISE:
-                            temp = x; x = y; y = -temp; break;
-                        case CapturedPointerTransformation.UPSIDE_DOWN:
-                            x = -x; y = -y; break;
-                        default:
-                            break;
-                    }
-
-                    x *= mInjector.capturedPointerSpeedFactor * mMetrics.density;
-                    y *= mInjector.capturedPointerSpeedFactor * mMetrics.density;
-
-                    mInjector.sendCursorMove(x, y, true);
-                    if (axis_relative_x && mTouchpadHandler != null)
-                        mTouchpadHandler.mTapDetector.onTouchEvent(e);
                 }
-            }
 
             currentBS = e.getButtonState();
             for (int[] button: buttons)

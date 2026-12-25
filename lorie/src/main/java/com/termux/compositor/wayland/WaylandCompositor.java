@@ -92,6 +92,7 @@ public final class WaylandCompositor implements WaylandDisplay {
 
     private float pointerX;
     private float pointerY;
+    private boolean pointerInitialized = false;
     private boolean userPointerActivity;
     private boolean nativePointerLocked;
     private ParcelFileDescriptor pointerLockPipe;
@@ -703,7 +704,16 @@ public final class WaylandCompositor implements WaylandDisplay {
             return;
         }
         if (width > 0 && height > 0)
-            movePointer(width / 2f, height / 2f, false);
+            recenterPointer();
+    }
+
+    private void recenterPointer() {
+        pointerX = width / 2f;
+        pointerY = height / 2f;
+        pointerInitialized = true;
+        // Absolute centering only: do not synthesize a relative jump from the
+        // previous pointer position.
+        input().sendPointerMotion(pointerX, pointerY, 0f, 0f, timestamp());
     }
 
     private static final long RECENTER_INTERVAL_MS = 500;
@@ -745,10 +755,38 @@ public final class WaylandCompositor implements WaylandDisplay {
     }
 
     private void movePointer(float x, float y, boolean relative) {
-        float dx = relative ? x : 0f;
-        float dy = relative ? y : 0f;
-        pointerX = relative ? pointerX + x : x;
-        pointerY = relative ? pointerY + y : y;
+        if (width <= 0 || height <= 0)
+            return;
+
+        float dx, dy;
+        if (relative) {
+            if (!pointerInitialized) {
+                pointerX = width / 2f;
+                pointerY = height / 2f;
+                pointerInitialized = true;
+            }
+            dx = x;
+            dy = y;
+            pointerX += x;
+            pointerY += y;
+        } else if (!pointerInitialized) {
+            // First absolute position: establish the reference without sending a
+            // relative delta from (0, 0), which would look like a huge jump.
+            pointerX = x;
+            pointerY = y;
+            pointerInitialized = true;
+            input().sendPointerMotion(pointerX, pointerY, 0f, 0f, timestamp());
+            return;
+        } else {
+            // Absolute motion also carries a delta so relative-pointer clients
+            // receive movement; previously this was always zero for absolute
+            // events.
+            dx = x - pointerX;
+            dy = y - pointerY;
+            pointerX = x;
+            pointerY = y;
+        }
+
         pointerX = Math.max(0, Math.min(pointerX, width - 1));
         pointerY = Math.max(0, Math.min(pointerY, height - 1));
         input().sendPointerMotion(pointerX, pointerY, dx, dy, timestamp());

@@ -168,6 +168,11 @@ public final class InputEventSender {
         mInjector.sendMouseEvent(x, y, BUTTON_UNDEFINED, false, relative);
     }
 
+    public void sendCursorMoveAbsolute(float x, float y) {
+        flushPendingRelease();
+        mInjector.sendCursorMoveAbsolute(x, y);
+    }
+
     public void sendMouseWheelEvent(float distanceX, float distanceY) {
         mInjector.sendMouseWheelEvent(distanceX, distanceY);
     }

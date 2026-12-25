@@ -242,12 +242,20 @@ public interface InputStrategyInterface {
      */
     class TrackpadInputStrategy implements InputStrategyInterface {
         private final InputEventSender mInjector;
+        private final RenderData mRenderData;
+        private final float[] mMapped = new float[2];
 
         /** Mouse-button currently held down, or BUTTON_UNDEFINED otherwise. */
         private int mHeldButton = InputStub.BUTTON_UNDEFINED;
 
-        public TrackpadInputStrategy(InputEventSender injector) {
+        /** Last single-finger position in surface coordinates, used to derive relative movement. */
+        private float mLastX, mLastY;
+        private boolean mHasLast = false;
+
+        public TrackpadInputStrategy(InputEventSender injector, RenderData renderData) {
             if ((mInjector = injector) == null)
+                throw new NullPointerException();
+            if ((mRenderData = renderData) == null)
                 throw new NullPointerException();
         }
 
@@ -273,9 +281,77 @@ public interface InputStrategyInterface {
 
         @Override
         public void onMotionEvent(MotionEvent event) {
-            if (event.getActionMasked() == MotionEvent.ACTION_UP && mHeldButton != InputStub.BUTTON_UNDEFINED) {
-                mInjector.sendMouseUp(mHeldButton, true);
-                mHeldButton = InputStub.BUTTON_UNDEFINED;
+            int action = event.getActionMasked();
+            switch (action) {
+                case MotionEvent.ACTION_DOWN:
+                    mRenderData.mapScreenPoint(event.getX(), event.getY(), mMapped);
+                    mLastX = mMapped[0];
+                    mLastY = mMapped[1];
+                    mHasLast = true;
+                    // Re-anchor the absolute pointer under the finger before the
+                    // first relative delta, so an absolute-reading camera starts
+                    // from the touch position instead of the last/center origin.
+                    mInjector.sendCursorMoveAbsolute(mLastX, mLastY);
+                    break;
+
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    mRenderData.mapScreenPoint(event.getX(), event.getY(), mMapped);
+                    mLastX = mMapped[0];
+                    mLastY = mMapped[1];
+                    mHasLast = true;
+                    break;
+
+                case MotionEvent.ACTION_MOVE:
+                case MotionEvent.ACTION_HOVER_MOVE: {
+                    if (!mHasLast || event.getPointerCount() != 1) {
+                        // No anchor (e.g. hover before a press) or a multi-finger
+                        // gesture: the gesture detectors handle it, don't move the
+                        // cursor here.
+                        mRenderData.mapScreenPoint(event.getX(), event.getY(), mMapped);
+                        mLastX = mMapped[0];
+                        mLastY = mMapped[1];
+                        mHasLast = true;
+                        break;
+                    }
+
+                    mRenderData.mapScreenPoint(event.getX(), event.getY(), mMapped);
+                    float dx = mMapped[0] - mLastX;
+                    float dy = mMapped[1] - mLastY;
+                    mLastX = mMapped[0];
+                    mLastY = mMapped[1];
+
+                    // Match the previous GestureListener.onScroll() -> moveCursorByOffset()
+                    // net direction: onScroll distances are reversed, and
+                    // moveCursorByOffset() negated them, so the cursor moved in
+                    // the same direction as the finger. Doing it here (instead
+                    // of only in onScroll) means one-finger trackpad movement
+                    // works even when the gesture detector does not emit onScroll.
+                    mInjector.sendCursorMove(dx, dy, true);
+                    break;
+                }
+
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (mHeldButton != InputStub.BUTTON_UNDEFINED) {
+                        mInjector.sendMouseUp(mHeldButton, true);
+                        mHeldButton = InputStub.BUTTON_UNDEFINED;
+                    }
+                    mHasLast = false;
+                    break;
+
+                case MotionEvent.ACTION_POINTER_UP:
+                    // Re-anchor to the remaining finger so the next move isn't
+                    // computed from the lifted pointer's position.
+                    if (event.getPointerCount() > 0) {
+                        int index = event.getPointerCount() - 1;
+                        mRenderData.mapScreenPoint(event.getX(index), event.getY(index), mMapped);
+                        mLastX = mMapped[0];
+                        mLastY = mMapped[1];
+                        mInjector.sendCursorMoveAbsolute(mLastX, mLastY);
+                    } else {
+                        mHasLast = false;
+                    }
+                    break;
             }
         }
     }
