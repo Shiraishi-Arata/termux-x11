@@ -363,6 +363,10 @@ public class TouchInputHandler {
                 mInjector.sendTouchEvent(event, mRenderData);
             else
                 mInputStrategy.onMotionEvent(event);
+            InputLog.logf("touch", "ROUTE action=%d ptr=%d source=0x%x tool=%d strategy=%s",
+                    event.getActionMasked(), event.getPointerCount(), event.getSource(),
+                    event.getToolType(event.getActionIndex()),
+                    mInputStrategy.getClass().getSimpleName());
 
             // Trackpad mode must not run the touch gesture detectors on multi-finger
             // input: a two-finger swipe/pinch would be re-dispatched as simulated

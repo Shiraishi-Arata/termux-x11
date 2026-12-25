@@ -165,10 +165,12 @@ public final class InputEventSender {
 
     public void sendCursorMove(float x, float y, boolean relative) {
         flushPendingRelease();
+        InputLog.logf("inject", "CURSOR rel=%b x=%.2f y=%.2f", relative, x, y);
         mInjector.sendMouseEvent(x, y, BUTTON_UNDEFINED, false, relative);
     }
 
     public void sendMouseWheelEvent(float deltaX, float deltaY) {
+        InputLog.logf("inject", "WHEEL dx=%.2f dy=%.2f", deltaX, deltaY);
         mInjector.sendMouseWheelEvent(deltaX, deltaY);
     }
 

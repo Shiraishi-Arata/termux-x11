@@ -26,6 +26,7 @@ import android.view.WindowManager;
 
 import androidx.core.app.NotificationCompat;
 
+import com.termux.compositor.input.InputLog;
 import com.termux.compositor.input.TouchInputHandler;
 
 import java.lang.ref.WeakReference;
@@ -61,6 +62,8 @@ public class LorieApp extends Application {
     @SuppressLint("ObsoleteSdkInt")
     public void onCreate() {
         super.onCreate();
+
+        InputLog.init(this);
 
         // A platform-supplied Context can identify as the host app's package in sharedUid builds.
         Context prefsCtx = this;

@@ -290,12 +290,14 @@ public interface InputStrategyInterface {
                     mLastRawX = event.getX();
                     mLastRawY = event.getY();
                     mHasLast = true;
+                    InputLog.logf("trackpad", "DOWN ptr=%d raw=%.2f,%.2f hasLast=%b", event.getPointerCount(), event.getX(), event.getY(), mHasLast);
                     break;
 
                 case MotionEvent.ACTION_POINTER_DOWN:
                     mLastRawX = event.getX();
                     mLastRawY = event.getY();
                     mHasLast = true;
+                    InputLog.logf("trackpad", "POINTER_DOWN ptr=%d raw=%.2f,%.2f hasLast=%b", event.getPointerCount(), event.getX(), event.getY(), mHasLast);
                     break;
 
                 case MotionEvent.ACTION_MOVE:
@@ -323,6 +325,9 @@ public interface InputStrategyInterface {
                     // the same direction as the finger. Doing it here (instead
                     // of only in onScroll) means one-finger trackpad movement
                     // works even when the gesture detector does not emit onScroll.
+                    InputLog.logf("trackpad", "MOVE ptr=%d raw=%.2f,%.2f mapped=%.2f,%.2f lastRaw=%.2f,%.2f lastMapped=%.2f,%.2f d=%.2f,%.2f hasLast=%b",
+                            event.getPointerCount(), event.getX(), event.getY(), mMapped[0], mMapped[1],
+                            mLastRawX, mLastRawY, mLastMapped[0], mLastMapped[1], dx, dy, mHasLast);
                     mInjector.sendCursorMove(dx, dy, true);
                     break;
                 }
@@ -333,6 +338,7 @@ public interface InputStrategyInterface {
                         mInjector.sendMouseUp(mHeldButton, true);
                         mHeldButton = InputStub.BUTTON_UNDEFINED;
                     }
+                    InputLog.logf("trackpad", "UP/CANCEL ptr=%d hasLast=%b", event.getPointerCount(), mHasLast);
                     mHasLast = false;
                     break;
 
@@ -346,6 +352,8 @@ public interface InputStrategyInterface {
                     } else {
                         mHasLast = false;
                     }
+                    InputLog.logf("trackpad", "POINTER_UP ptr=%d remainingLast=%.2f,%.2f hasLast=%b",
+                            event.getPointerCount(), mLastRawX, mLastRawY, mHasLast);
                     break;
             }
         }
