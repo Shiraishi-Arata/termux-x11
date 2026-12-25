@@ -16,6 +16,7 @@
 #include <sys/ioctl.h>
 #include <libgen.h>
 #include <cerrno>
+#include <cmath>
 extern "C" {
 #include <globals.h>
 #define class lorie_reserved_class
@@ -37,6 +38,8 @@ extern "C" {
 
 static int argc = 0;
 static char** argv = nullptr;
+static float lastMouseX = 0, lastMouseY = 0;
+static bool haveLastMouse = false;
 __LIBC_HIDDEN__ volatile int conn_fd = -1;
 extern DeviceIntPtr lorieMouse, lorieTouch, lorieKeyboard, loriePen, lorieEraser;
 extern ScreenPtr pScreenPtr;
@@ -350,18 +353,48 @@ void handleLorieEvents(int fd, __unused int ready, __unused void *ignored) {
                 break;
             }
             case EVENT_MOUSE: {
-                int flags;
                 lorieSetCursorVisible(TRUE);
                 switch(e.mouse.detail) {
                     case 0: // BUTTON_UNDEFINED
-                        flags = (e.mouse.relative) ? POINTER_RELATIVE | POINTER_ACCELERATE : POINTER_ABSOLUTE | POINTER_SCREEN | POINTER_NORAW;
-                        if (!e.mouse.relative) {
+                        if (e.mouse.relative) {
+                            valuator_mask_zero(&mask);
+                            valuator_mask_set_double(&mask, 0, (double) e.mouse.x);
+                            valuator_mask_set_double(&mask, 1, (double) e.mouse.y);
+                            // No POINTER_ACCELERATE: the game should get the raw
+                            // relative delta, matching the web reference.
+                            QueuePointerEvents(lorieMouse, MotionNotify, 0, POINTER_RELATIVE, &mask);
+                            // Keep the synthetic absolute position in sync for a
+                            // later absolute event; a client-side warp is
+                            // resynced by the next absolute event.
+                            lastMouseX += e.mouse.x;
+                            lastMouseY += e.mouse.y;
+                            haveLastMouse = true;
+                        } else {
+                            float dx = e.mouse.x - lastMouseX;
+                            float dy = e.mouse.y - lastMouseY;
+                            float span = max(pScreenPtr->width, pScreenPtr->height) * 4.0f;
+                            if (haveLastMouse && (std::fabs(dx) > span || std::fabs(dy) > span)) {
+                                // Pointer was warped/recentered; don't inject
+                                // the jump as relative motion.
+                                dx = 0;
+                                dy = 0;
+                            }
+                            if (haveLastMouse && (dx != 0 || dy != 0)) {
+                                valuator_mask_zero(&mask);
+                                valuator_mask_set_double(&mask, 0, (double) dx);
+                                valuator_mask_set_double(&mask, 1, (double) dy);
+                                QueuePointerEvents(lorieMouse, MotionNotify, 0, POINTER_RELATIVE, &mask);
+                            }
                             e.mouse.x = max(0, min(e.mouse.x, pScreenPtr->width));
                             e.mouse.y = max(0, min(e.mouse.y, pScreenPtr->height));
+                            valuator_mask_zero(&mask);
+                            valuator_mask_set_double(&mask, 0, (double) e.mouse.x);
+                            valuator_mask_set_double(&mask, 1, (double) e.mouse.y);
+                            QueuePointerEvents(lorieMouse, MotionNotify, 0, POINTER_ABSOLUTE | POINTER_SCREEN | POINTER_NORAW, &mask);
+                            lastMouseX = e.mouse.x;
+                            lastMouseY = e.mouse.y;
+                            haveLastMouse = true;
                         }
-                        valuator_mask_set_double(&mask, 0, (double) e.mouse.x);
-                        valuator_mask_set_double(&mask, 1, (double) e.mouse.y);
-                        QueuePointerEvents(lorieMouse, MotionNotify, 0, flags, &mask);
                         break;
                     case 1: // BUTTON_LEFT
                     case 2: // BUTTON_MIDDLE
