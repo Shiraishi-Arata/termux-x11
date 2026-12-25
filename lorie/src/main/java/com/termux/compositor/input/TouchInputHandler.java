@@ -364,15 +364,19 @@ public class TouchInputHandler {
             else
                 mInputStrategy.onMotionEvent(event);
 
-            // Avoid short-circuit logic evaluation - ensure all gesture detectors see all events so
-            // that they generate correct notifications.
-            mScroller.onTouchEvent(event);
-            // Direct touch mode forwards raw touch events to the X11 client; pinch-zoom would
-            // fight over the same two fingers, so leave zooming to the extra-keys bar there.
-            if (!(mInputStrategy instanceof InputStrategyInterface.NullInputStrategy))
-                mZoomer.onTouchEvent(event);
-            mTapDetector.onTouchEvent(event);
-            mSwipePinchDetector.onTouchEvent(event);
+            // Trackpad mode must not run the touch gesture detectors on multi-finger
+            // input: a two-finger swipe/pinch would be re-dispatched as simulated
+            // touch/zoom and rotate the camera. One-finger trackpad gestures
+            // (tap/click) still need them.
+            boolean trackpadMultiFinger = mInputStrategy instanceof InputStrategyInterface.TrackpadInputStrategy
+                    && event.getPointerCount() != 1;
+            if (!trackpadMultiFinger) {
+                mScroller.onTouchEvent(event);
+                if (!(mInputStrategy instanceof InputStrategyInterface.NullInputStrategy))
+                    mZoomer.onTouchEvent(event);
+                mTapDetector.onTouchEvent(event);
+                mSwipePinchDetector.onTouchEvent(event);
+            }
 
             // For hardware touchpad in DeX (captured mode), handle physical click buttons
             if ((event.getSource() & InputDevice.SOURCE_TOUCHPAD) == InputDevice.SOURCE_TOUCHPAD) {
