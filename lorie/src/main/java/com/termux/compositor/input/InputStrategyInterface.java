@@ -255,6 +255,12 @@ public interface InputStrategyInterface {
         private float mLastRawX, mLastRawY;
         private boolean mHasLast = false;
 
+        /** Set when a finger goes up while another is down: the next
+         * single-finger move must only re-anchor, never emit a delta.
+         * Otherwise the delta is computed against the lifted finger's
+         * (stale) anchor and injects a huge jump. */
+        private boolean mPendingReanchor = false;
+
         public TrackpadInputStrategy(InputEventSender injector, RenderData renderData) {
             if ((mInjector = injector) == null)
                 throw new NullPointerException();
@@ -290,6 +296,7 @@ public interface InputStrategyInterface {
                     mLastRawX = event.getX();
                     mLastRawY = event.getY();
                     mHasLast = true;
+                    mPendingReanchor = false;
                     InputLog.logf("trackpad", "DOWN ptr=%d raw=%.2f,%.2f hasLast=%b", event.getPointerCount(), event.getX(), event.getY(), mHasLast);
                     break;
 
@@ -297,11 +304,26 @@ public interface InputStrategyInterface {
                     mLastRawX = event.getX();
                     mLastRawY = event.getY();
                     mHasLast = true;
+                    mPendingReanchor = false;
                     InputLog.logf("trackpad", "POINTER_DOWN ptr=%d raw=%.2f,%.2f hasLast=%b", event.getPointerCount(), event.getX(), event.getY(), mHasLast);
                     break;
 
                 case MotionEvent.ACTION_MOVE:
                 case MotionEvent.ACTION_HOVER_MOVE: {
+                    if (mPendingReanchor && event.getPointerCount() == 1) {
+                        // A finger went up while another was down. Re-anchor to
+                        // the remaining finger and drop this event: emitting a
+                        // delta here would measure from the lifted finger.
+                        mLastRawX = event.getX();
+                        mLastRawY = event.getY();
+                        mRenderData.mapScreenPoint(mLastRawX, mLastRawY, mLastMapped);
+                        mHasLast = true;
+                        mPendingReanchor = false;
+                        InputLog.logf("trackpad", "REANCHOR ptr=1 raw=%.2f,%.2f mapped=%.2f,%.2f",
+                                mLastRawX, mLastRawY, mLastMapped[0], mLastMapped[1]);
+                        break;
+                    }
+
                     if (!mHasLast || event.getPointerCount() != 1) {
                         // No anchor (e.g. hover before a press) or a multi-finger
                         // gesture: the gesture detectors handle it, don't move the
@@ -314,6 +336,8 @@ public interface InputStrategyInterface {
 
                     mRenderData.mapScreenPoint(mLastRawX, mLastRawY, mLastMapped);
                     mRenderData.mapScreenPoint(event.getX(), event.getY(), mMapped);
+                    final float oldLastRawX = mLastRawX, oldLastRawY = mLastRawY;
+                    final float oldLastMappedX = mLastMapped[0], oldLastMappedY = mLastMapped[1];
                     float dx = mMapped[0] - mLastMapped[0];
                     float dy = mMapped[1] - mLastMapped[1];
                     mLastRawX = event.getX();
@@ -327,7 +351,7 @@ public interface InputStrategyInterface {
                     // works even when the gesture detector does not emit onScroll.
                     InputLog.logf("trackpad", "MOVE ptr=%d raw=%.2f,%.2f mapped=%.2f,%.2f lastRaw=%.2f,%.2f lastMapped=%.2f,%.2f d=%.2f,%.2f hasLast=%b",
                             event.getPointerCount(), event.getX(), event.getY(), mMapped[0], mMapped[1],
-                            mLastRawX, mLastRawY, mLastMapped[0], mLastMapped[1], dx, dy, mHasLast);
+                            oldLastRawX, oldLastRawY, oldLastMappedX, oldLastMappedY, dx, dy, mHasLast);
                     mInjector.sendCursorMove(dx, dy, true);
                     break;
                 }
@@ -340,20 +364,22 @@ public interface InputStrategyInterface {
                     }
                     InputLog.logf("trackpad", "UP/CANCEL ptr=%d hasLast=%b", event.getPointerCount(), mHasLast);
                     mHasLast = false;
+                    mPendingReanchor = false;
                     break;
 
                 case MotionEvent.ACTION_POINTER_UP:
-                    // Re-anchor to the remaining finger so the next move isn't
-                    // computed from the lifted pointer's position.
-                    if (event.getPointerCount() > 0) {
-                        int index = event.getPointerCount() - 1;
-                        mLastRawX = event.getX(index);
-                        mLastRawY = event.getY(index);
+                    // Do not anchor to pointerCount - 1: that is the lifted
+                    // finger, not the one that stays down. The remaining
+                    // finger's position arrives with the next MOVE, so defer
+                    // the re-anchor there (see REANCHOR above).
+                    if (event.getPointerCount() > 1) {
+                        mPendingReanchor = true;
                     } else {
                         mHasLast = false;
+                        mPendingReanchor = false;
                     }
-                    InputLog.logf("trackpad", "POINTER_UP ptr=%d remainingLast=%.2f,%.2f hasLast=%b",
-                            event.getPointerCount(), mLastRawX, mLastRawY, mHasLast);
+                    InputLog.logf("trackpad", "POINTER_UP ptr=%d pendingReanchor=%b hasLast=%b",
+                            event.getPointerCount(), mPendingReanchor, mHasLast);
                     break;
             }
         }
